@@ -232,6 +232,8 @@ class WhatsappNotification(models.Model):
                 return dt + timedelta(days=interval)
             if rule.recurrence_type == "weekly":
                 return dt + timedelta(weeks=interval)
+            if rule.recurrence_type == "yearly":
+                return dt + relativedelta(years=interval)
             return dt + relativedelta(months=interval)
 
         next_date = _add(self.scheduled_date or fields.Datetime.now())

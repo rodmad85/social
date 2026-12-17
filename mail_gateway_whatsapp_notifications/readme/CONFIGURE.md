@@ -23,10 +23,10 @@
    - **Date Field** and **Offset**: the send date is computed from that
      Date/Datetime field plus `offset_days` / `offset_hours`. Use a negative
      offset for reminders sent before an appointment.
-   - **Recurrence**: **No recurrence**, **Daily**, **Weekly** or **Monthly**
-     with an interval and an optional end date. After each successful send the
-     next occurrence is queued automatically (past occurrences are skipped,
-     and nothing is queued after the end date).
+   - **Recurrence**: **No recurrence**, **Daily**, **Weekly**, **Monthly** or
+     **Yearly** with an interval and an optional end date. After each
+     successful send the next occurrence is queued automatically (past
+     occurrences are skipped, and nothing is queued after the end date).
    - **Auto Schedule** and **Domain**: let the cron scan the model (static
      Python literal domain) and enqueue matching records automatically.
    - **Max Retries**: how many times a failed send is retried (one hour apart).

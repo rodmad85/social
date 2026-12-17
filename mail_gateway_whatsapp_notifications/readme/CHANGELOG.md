@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.0.2.2.0
+
+* Add yearly recurrence.
+
 ## 18.0.2.1.0
 
 * Contact type recipients are now loaded from the selection field of the

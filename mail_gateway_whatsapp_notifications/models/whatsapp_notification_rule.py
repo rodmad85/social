@@ -99,6 +99,7 @@ class WhatsappNotificationRule(models.Model):
             ("daily", "Daily"),
             ("weekly", "Weekly"),
             ("monthly", "Monthly"),
+            ("yearly", "Yearly"),
         ],
         default="none",
         required=True,
@@ -106,7 +107,7 @@ class WhatsappNotificationRule(models.Model):
     )
     recurrence_interval = fields.Integer(
         default=1,
-        help="Number of days, weeks or months between two occurrences.",
+        help="Number of days, weeks, months or years between two occurrences.",
     )
     recurrence_end_date = fields.Date(
         help="Stop scheduling occurrences after this date. Leave empty to "

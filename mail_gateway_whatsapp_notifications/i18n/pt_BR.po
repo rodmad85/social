@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 17:28+0000\n"
-"PO-Revision-Date: 2026-12-17 17:30+0000\n"
+"POT-Creation-Date: 2026-12-17 17:56+0000\n"
+"PO-Revision-Date: 2026-12-17 17:57+0000\n"
 "Last-Translator: Madooit\n"
 "Language-Team: \n"
 "Language: pt_BR\n"
@@ -311,8 +311,8 @@ msgstr "Notificações"
 
 #. module: mail_gateway_whatsapp_notifications
 #: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_interval
-msgid "Number of days, weeks or months between two occurrences."
-msgstr "Número de dias, semanas ou meses entre duas ocorrências."
+msgid "Number of days, weeks, months or years between two occurrences."
+msgstr "Número de dias, semanas, meses ou anos entre duas ocorrências."
 
 #. module: mail_gateway_whatsapp_notifications
 #: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__offset_days
@@ -550,6 +550,11 @@ msgstr "Regra de Notificação de Modelo WhatsApp"
 #: model:ir.actions.server,name:mail_gateway_whatsapp_notifications.ir_cron_whatsapp_notification_ir_actions_server
 msgid "WhatsApp: Schedule and Send Template Notifications"
 msgstr "WhatsApp: Agendar e Enviar Notificações de Modelo"
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recurrence_type__yearly
+msgid "Yearly"
+msgstr "Anual"
 
 #. module: mail_gateway_whatsapp_notifications
 #: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form

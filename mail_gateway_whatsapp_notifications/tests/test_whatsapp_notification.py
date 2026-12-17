@@ -258,3 +258,24 @@ class TestWhatsappNotification(TransactionCase):
                 [("event_key", "=", "test_event"), ("state", "=", "pending")]
             )
         )
+
+    @freeze_time("2026-01-10 08:00:00")
+    def test_recurrence_yearly(self):
+        rule = self._create_rule(recurrence_type="yearly", recurrence_interval=2)
+        notification = self.env["whatsapp.notification"].schedule(
+            "test_event", self.partner, scheduled_date="2026-01-10 09:00:00"
+        )
+        self.patch(
+            self.env.registry["whatsapp.notification"],
+            "_send_whatsapp",
+            lambda rec: rec.env["mail.message"],
+        )
+        notification.action_send()
+        next_one = self.env["whatsapp.notification"].search(
+            [("rule_id", "=", rule.id), ("state", "=", "pending")]
+        )
+        self.assertEqual(len(next_one), 1)
+        self.assertEqual(
+            next_one.scheduled_date,
+            fields.Datetime.to_datetime("2028-01-10 09:00:00"),
+        )
