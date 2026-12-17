@@ -8,6 +8,10 @@
         <field name="user_id" ref="base.user_root" />
         <field name="interval_number">15</field>
         <field name="interval_type">minutes</field>
-        <field name="numbercall">-1</field>
+        <field
+            name="nextcall"
+            eval="(datetime.now() + timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S')"
+        />
+        <field name="priority">5</field>
     </record>
 </odoo>

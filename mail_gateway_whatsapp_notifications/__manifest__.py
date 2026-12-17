@@ -4,7 +4,7 @@
 {
     "name": "WhatsApp Template Notification Scheduling",
     "summary": "Schedule and organise WhatsApp template messages for any Odoo model",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.0.1",
     "license": "AGPL-3",
     "author": "Madooit,Odoo Community Association (OCA)",
     "maintainers": ["rodmad85"],
