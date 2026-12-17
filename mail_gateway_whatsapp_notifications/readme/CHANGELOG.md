@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.0.2.3.1
+
+* Show the contact's mobile number in the notification form, labelled
+  **Celular**.
+* Fix sending notifications when the WhatsApp template send tracking is
+  created.
+
 ## 18.0.2.3.0
 
 * Make event key and source model (and source record) optional on

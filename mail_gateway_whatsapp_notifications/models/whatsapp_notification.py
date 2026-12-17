@@ -31,7 +31,11 @@ class WhatsappNotification(models.Model):
     record_name = fields.Char(compute="_compute_record_name", store=False)
     partner_id = fields.Many2one("res.partner", required=True, ondelete="cascade")
     phone_field = fields.Char(required=True, default="mobile")
-    phone = fields.Char(readonly=True)
+    phone = fields.Char(
+        string="Celular",
+        related="partner_id.mobile",
+        store=True,
+    )
     template_id = fields.Many2one(
         "mail.whatsapp.template", required=True, ondelete="restrict"
     )
@@ -138,11 +142,6 @@ class WhatsappNotification(models.Model):
                     )
                     if existing:
                         continue
-                    phone = (
-                        partner[rule.phone_field]
-                        if rule.phone_field in partner._fields
-                        else False
-                    )
                     notifications |= self.create(
                         {
                             "rule_id": rule.id,
@@ -151,7 +150,6 @@ class WhatsappNotification(models.Model):
                             "res_id": record.id,
                             "partner_id": partner.id,
                             "phone_field": rule.phone_field,
-                            "phone": phone,
                             "template_id": rule.template_id.id,
                             "scheduled_date": scheduled_date
                             or rule._compute_scheduled_date(record),
@@ -275,7 +273,6 @@ class WhatsappNotification(models.Model):
                 "res_id": self.res_id,
                 "partner_id": self.partner_id.id,
                 "phone_field": self.phone_field,
-                "phone": self.phone,
                 "template_id": self.template_id.id,
                 "scheduled_date": next_date,
                 "state": "pending",

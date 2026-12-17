@@ -80,6 +80,36 @@ class TestWhatsappNotification(TransactionCase):
             days=-1
         )
         self.assertEqual(notification.scheduled_date, expected)
+        self.assertEqual(notification.phone, self.partner.mobile)
+
+    def test_phone_follows_partner_mobile(self):
+        notification = self.env["whatsapp.notification"].create(
+            {
+                "partner_id": self.partner.id,
+                "template_id": self.template.id,
+                "scheduled_date": "2026-01-10 09:00:00",
+            }
+        )
+        self.assertEqual(notification.phone, self.partner.mobile)
+        self.partner.mobile = "+55 11 88888-8888"
+        self.assertEqual(notification.phone, self.partner.mobile)
+
+    def test_template_send_state_with_channel_messages(self):
+        channel = self.env["discuss.channel"].create(
+            {
+                "name": "WhatsApp test channel",
+                "channel_type": "gateway",
+                "gateway_id": self.gateway.id,
+                "gateway_channel_token": "5511999999999",
+            }
+        )
+        template_send = self.env["mail.whatsapp.template.send"].create(
+            {
+                "template_id": self.template.id,
+                "channel_id": channel.id,
+            }
+        )
+        self.assertEqual(template_send.state, "waiting")
 
     def test_schedule_is_idempotent(self):
         self._create_rule()
