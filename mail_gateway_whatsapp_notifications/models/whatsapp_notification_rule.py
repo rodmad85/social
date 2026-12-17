@@ -55,15 +55,16 @@ class WhatsappNotificationRule(models.Model):
         [
             ("record", "Field on the source record"),
             ("partners", "Selected contacts"),
-            ("category", "Contact types"),
+            ("contact_type", "Contact types"),
         ],
         default="record",
         required=True,
         help="How the recipients are resolved:\n"
         "* Field on the source record: follow a Many2one field to res.partner;\n"
         "* Selected contacts: notify the fixed list of contacts below;\n"
-        "* Contact types: notify every contact tagged with one of the selected "
-        "contact categories.",
+        "* Contact types: notify every contact whose contact type field "
+        "(for instance the 'Tipo' field of the Contacts form) matches one of "
+        "the selected values.",
     )
     recipient_field = fields.Char(
         required=True,
@@ -75,11 +76,22 @@ class WhatsappNotificationRule(models.Model):
         string="Selected Contacts",
         help="Contacts notified when the recipient type is 'Selected contacts'.",
     )
-    partner_category_ids = fields.Many2many(
-        "res.partner.category",
+    partner_type_field = fields.Selection(
+        selection="_selection_partner_type_fields",
+        string="Contact Type Field",
+        compute="_compute_partner_type_field",
+        store=True,
+        readonly=False,
+        help="Selection field of res.partner that defines the contact types "
+        "of the Contacts form (for instance 'Tipo').",
+    )
+    partner_type_ids = fields.Many2many(
+        "ir.model.fields.selection",
         string="Contact Types",
-        help="Every contact tagged with one of these categories is notified "
-        "when the recipient type is 'Contact types'.",
+        domain="[('field_id.model', '=', 'res.partner'), "
+        "('field_id.name', '=', partner_type_field)]",
+        help="Contact type values (options of the selection field above) that "
+        "trigger the notification.",
     )
     recurrence_type = fields.Selection(
         [
@@ -137,12 +149,38 @@ class WhatsappNotificationRule(models.Model):
         ),
     ]
 
+    @api.model
+    def _selection_partner_type_fields(self):
+        """Selection fields available on res.partner as contact types."""
+        return [
+            (name, field.string)
+            for name, field in self.env["res.partner"]._fields.items()
+            if field.type == "selection" and not field.related and not field.compute
+        ]
+
+    @api.depends()
+    def _compute_partner_type_field(self):
+        """Default to the 'tipo' field of the Contacts form when available."""
+        default = self._default_partner_type_field()
+        for rule in self:
+            if not rule.partner_type_field:
+                rule.partner_type_field = default
+
+    @api.model
+    def _default_partner_type_field(self):
+        """Return the 'tipo' selection field of res.partner when installed."""
+        tipo = self.env["res.partner"]._fields.get("tipo")
+        if tipo and tipo.type == "selection":
+            return "tipo"
+        return False
+
     @api.constrains(
         "recipient_type",
         "model_id",
         "recipient_field",
         "phone_field",
         "date_field",
+        "partner_type_field",
         "recurrence_type",
         "recurrence_interval",
     )
@@ -173,6 +211,18 @@ class WhatsappNotificationRule(models.Model):
                         rule.date_field,
                     )
                 )
+            if rule.partner_type_field:
+                type_field = self.env["res.partner"]._fields.get(
+                    rule.partner_type_field
+                )
+                if not type_field or type_field.type != "selection":
+                    raise ValidationError(
+                        self.env._(
+                            "The contact type field '%s' is not a selection "
+                            "field on res.partner.",
+                            rule.partner_type_field,
+                        )
+                    )
             if rule.recurrence_type != "none" and rule.recurrence_interval < 1:
                 raise ValidationError(
                     self.env._("The recurrence interval must be at least 1.")
@@ -193,12 +243,12 @@ class WhatsappNotificationRule(models.Model):
         self.ensure_one()
         if self.recipient_type == "partners":
             return self.recipient_partner_ids
-        if self.recipient_type == "category":
-            if not self.partner_category_ids:
+        if self.recipient_type == "contact_type":
+            values = self.partner_type_ids.mapped("value")
+            field_name = self.partner_type_field or self._default_partner_type_field()
+            if not field_name or not values:
                 return self.env["res.partner"]
-            return self.env["res.partner"].search(
-                [("category_id", "in", self.partner_category_ids.ids)]
-            )
+            return self.env["res.partner"].search([(field_name, "in", values)])
         if self.recipient_field in record._fields:
             partner = record[self.recipient_field]
             if partner and partner._name == "res.partner":

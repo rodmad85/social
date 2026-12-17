@@ -15,8 +15,9 @@
      - *Field on the source record*: follow a `res.partner` Many2one field
        named in **Recipient Field** (default `partner_id`);
      - *Selected contacts*: notify the fixed list in **Selected Contacts**;
-     - *Contact types*: notify every contact tagged with one of the
-       categories in **Contact Types**.
+     - *Contact types*: notify every contact whose contact type field on the
+       Contacts form (`Tipo` by default) matches one of the selected values
+       (for instance `Paciente`).
    - **Phone Field**: field of `res.partner` holding the WhatsApp number
      (default `mobile`).
    - **Date Field** and **Offset**: the send date is computed from that

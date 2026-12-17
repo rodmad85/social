@@ -63,9 +63,13 @@
                                 invisible="recipient_type != 'partners'"
                             />
                             <field
-                                name="partner_category_ids"
-                                widget="many2many_tags"
-                                invisible="recipient_type != 'category'"
+                                name="partner_type_field"
+                                invisible="recipient_type != 'contact_type'"
+                            />
+                            <field
+                                name="partner_type_ids"
+                                widget="many2many_checkboxes"
+                                invisible="recipient_type != 'contact_type'"
                             />
                             <field name="phone_field" />
                             <field name="date_field" />

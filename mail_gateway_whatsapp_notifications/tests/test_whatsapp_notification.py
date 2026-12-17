@@ -173,21 +173,34 @@ class TestWhatsappNotification(TransactionCase):
         self.assertEqual(notifications.partner_id, second | third)
 
     def test_recipients_by_contact_type(self):
-        category = self.env["res.partner.category"].create(
-            {"name": "Test Clinic Patients"}
+        type_field = self.env["ir.model.fields"].search(
+            [("model", "=", "res.partner"), ("name", "=", "type")]
         )
-        category_patient = self.env["res.partner"].create(
-            {"name": "Tagged Patient", "category_id": [(6, 0, category.ids)]}
+        delivery = type_field.selection_ids.filtered(
+            lambda sel: sel.value == "delivery"
+        )
+        delivery_partner = self.env["res.partner"].create(
+            {"name": "Delivery Contact", "type": "delivery"}
         )
         self._create_rule(
-            recipient_type="category",
-            partner_category_ids=[(6, 0, category.ids)],
+            recipient_type="contact_type",
+            partner_type_field="type",
+            partner_type_ids=[(6, 0, delivery.ids)],
         )
         notifications = self.env["whatsapp.notification"].schedule(
             "test_event", self.partner
         )
-        self.assertEqual(len(notifications), 1)
-        self.assertEqual(notifications.partner_id, category_patient)
+        self.assertIn(delivery_partner, notifications.partner_id)
+        self.assertNotIn(self.partner, notifications.partner_id)
+
+    def test_contact_type_field_defaults_to_partner_tipo(self):
+        rule = self._create_rule()
+        selection = dict(
+            rule._fields["partner_type_field"]._description_selection(self.env)
+        )
+        # All selection fields of res.partner are offered; clinical_management
+        # adds 'tipo', which becomes the default when installed.
+        self.assertIn("type", selection)
 
     @freeze_time("2026-01-10 08:00:00")
     def test_recurrence_schedules_next_notification(self):

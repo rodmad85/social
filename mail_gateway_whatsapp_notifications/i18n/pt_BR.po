@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 17:10+0000\n"
-"PO-Revision-Date: 2026-12-17 17:15+0000\n"
+"POT-Creation-Date: 2026-12-17 17:28+0000\n"
+"PO-Revision-Date: 2026-12-17 17:30+0000\n"
 "Last-Translator: Madooit\n"
 "Language-Team: \n"
 "Language: pt_BR\n"
@@ -72,12 +72,26 @@ msgid "Company"
 msgstr "Empresa"
 
 #. module: mail_gateway_whatsapp_notifications
-#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_category_ids
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_type_field
+msgid "Contact Type Field"
+msgstr "Campo de Tipo de Contato"
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_type_ids
 msgid "Contact Types"
 msgstr "Tipos de Contato"
 
 #. module: mail_gateway_whatsapp_notifications
-#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__category
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_type_ids
+msgid ""
+"Contact type values (options of the selection field above) that trigger the "
+"notification."
+msgstr ""
+"Valores do tipo de contato (opções do campo de seleção acima) que acionam a "
+"notificação."
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__contact_type
 msgid "Contact types"
 msgstr "Tipos de contato"
 
@@ -168,15 +182,6 @@ msgid "Event Key"
 msgstr "Chave do Evento"
 
 #. module: mail_gateway_whatsapp_notifications
-#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_category_ids
-msgid ""
-"Every contact tagged with one of these categories is notified when the "
-"recipient type is 'Contact types'."
-msgstr ""
-"Todo contato marcado com uma destas categorias é notificado quando o tipo de"
-" destinatário é 'Tipos de contato'."
-
-#. module: mail_gateway_whatsapp_notifications
 #: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__record
 msgid "Field on the source record"
 msgstr "Campo no registro de origem"
@@ -193,12 +198,12 @@ msgid ""
 "How the recipients are resolved:\n"
 "* Field on the source record: follow a Many2one field to res.partner;\n"
 "* Selected contacts: notify the fixed list of contacts below;\n"
-"* Contact types: notify every contact tagged with one of the selected contact categories."
+"* Contact types: notify every contact whose contact type field (for instance the 'Tipo' field of the Contacts form) matches one of the selected values."
 msgstr ""
 "Como os destinatários são resolvidos:\n"
 "* Campo no registro de origem: segue um campo Many2one para res.partner;\n"
 "* Contatos selecionados: notifica a lista fixa de contatos abaixo;\n"
-"* Tipos de contato: notifica todo contato marcado com uma das categorias de contato selecionadas."
+"* Tipos de contato: notifica todo contato cujo campo de tipo de contato (por exemplo o campo 'Tipo' do formulário de Contatos) corresponde a um dos valores selecionados."
 
 #. module: mail_gateway_whatsapp_notifications
 #: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__id
@@ -461,6 +466,15 @@ msgstr "Contatos Selecionados"
 #: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__partners
 msgid "Selected contacts"
 msgstr "Contatos selecionados"
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_type_field
+msgid ""
+"Selection field of res.partner that defines the contact types of the "
+"Contacts form (for instance 'Tipo')."
+msgstr ""
+"Campo de seleção de res.partner que define os tipos de contato do formulário"
+" de Contatos (por exemplo 'Tipo')."
 
 #. module: mail_gateway_whatsapp_notifications
 #: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form

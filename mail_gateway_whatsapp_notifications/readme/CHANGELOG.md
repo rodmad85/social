@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.0.2.1.0
+
+* Contact type recipients are now loaded from the selection field of the
+  Contacts form (`res.partner.tipo` by default, configurable per rule)
+  instead of the contact tags.
+
 ## 18.0.2.0.0
 
 * Add notification recurrence (daily, weekly, monthly with interval and
