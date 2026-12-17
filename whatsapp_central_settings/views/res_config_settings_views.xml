@@ -1,12 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8" ?>
 <odoo>
-    <record
-        id="res_config_settings_view_form_whatsapp_central"
-        model="ir.ui.view"
-    >
-        <field name="name">res.config.settings.view.form.inherit.whatsapp_central</field>
+    <record id="res_config_settings_view_form_whatsapp_central" model="ir.ui.view">
+        <field
+            name="name"
+        >res.config.settings.view.form.inherit.whatsapp_central</field>
         <field name="model">res.config.settings</field>
-        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form" />
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app
@@ -17,8 +16,40 @@
                 >
                     <block title="Configurações do WhatsApp">
                         <div class="row mt16 o_settings_container">
-                            <!-- 1. Recebimento de ligações — quem deverá receber -->
+                            <!-- 0. Seleção do Gateway WhatsApp -->
                             <div class="col-12 col-lg-6 o_setting_box">
+                                <div class="o_setting_right_pane">
+                                    <label
+                                        for="wa_gateway_type"
+                                        string="Gateway WhatsApp"
+                                        class="o_light_label"
+                                    />
+                                    <field
+                                        name="wa_gateway_type"
+                                        widget="radio"
+                                        class="oe_inline"
+                                    />
+                                    <div class="text-muted small mt-2">
+                                        <span t-if="wa_gateway_type == 'whatsapp'">
+                                            <strong
+                                        >API Oficial (Meta Business):</strong> Requer conta Meta Business,
+                                            número verificado e templates aprovados. Suporta chamadas de voz/vídeo.
+                                        </span>
+                                        <span t-if="wa_gateway_type == 'whatsapp_web'">
+                                            <strong
+                                        >WhatsApp Web (QR Code):</strong> Conecta escaneando QR Code no celular.
+                                            Não requer conta Meta. <strong
+                                        >Não suporta chamadas.</strong>
+                                            Requer serviço Node.js (whatsapp-web.js) rodando separadamente.
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- 1. Recebimento de ligações — quem deverá receber -->
+                            <div
+                                class="col-12 col-lg-6 o_setting_box"
+                                invisible="wa_gateway_type == 'whatsapp_web'"
+                            >
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_receive_user_ids"
@@ -32,7 +63,10 @@
                                 </div>
                             </div>
                             <!-- 2. Efetuar ligações — quem pode efetuar -->
-                            <div class="col-12 col-lg-6 o_setting_box">
+                            <div
+                                class="col-12 col-lg-6 o_setting_box"
+                                invisible="wa_gateway_type == 'whatsapp_web'"
+                            >
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_make_user_ids"
@@ -46,7 +80,10 @@
                                 </div>
                             </div>
                             <!-- 2.1 Allowed Providers -->
-                            <div class="col-12 col-lg-6 o_setting_box">
+                            <div
+                                class="col-12 col-lg-6 o_setting_box"
+                                invisible="wa_gateway_type == 'whatsapp_web'"
+                            >
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_provider_user_ids"
@@ -60,7 +97,10 @@
                                 </div>
                             </div>
                             <!-- 2.2 Default Provider -->
-                            <div class="col-12 col-lg-6 o_setting_box">
+                            <div
+                                class="col-12 col-lg-6 o_setting_box"
+                                invisible="wa_gateway_type == 'whatsapp_web'"
+                            >
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_default_provider_user_ids"
@@ -95,7 +135,10 @@
                                         string="Mensagens não atribuídas"
                                         class="o_light_label"
                                     />
-                                    <field name="wa_unassigned_action" class="oe_inline"/>
+                                    <field
+                                        name="wa_unassigned_action"
+                                        class="oe_inline"
+                                    />
                                 </div>
                             </div>
                             <div class="col-12 col-lg-6 o_setting_box">
@@ -123,6 +166,28 @@
                                         name="wa_conversation_menu_group_ids"
                                         widget="many2many_tags"
                                     />
+                                </div>
+                            </div>
+                            <!-- Aviso quando WhatsApp Web selecionado -->
+                            <div
+                                class="col-12"
+                                invisible="wa_gateway_type != 'whatsapp_web'"
+                            >
+                                <div class="alert alert-warning mt-3" role="alert">
+                                    <h5><i
+                                        class="fa fa-exclamation-triangle"
+                                    /> Atenção: WhatsApp Web selecionado</h5>
+                                    <ul class="mb-0">
+                                        <li><strong
+                                        >Chamadas de voz/vídeo não funcionam</strong> com WhatsApp Web. Use a API Oficial para chamadas.</li>
+                                        <li
+                                        >Requer serviço Node.js rodando (whatsapp-web.js). Veja documentação do módulo <code
+                                        >mail_gateway_whatsapp_web</code>.</li>
+                                        <li
+                                        >Configure a URL do serviço, token e webhook no Mail Gateway do tipo "WhatsApp Web".</li>
+                                        <li
+                                        >Templates de mensagem funcionam, mas botões de chamada não.</li>
+                                    </ul>
                                 </div>
                             </div>
                         </div>

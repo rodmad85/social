@@ -3,7 +3,7 @@
 
 import logging
 
-from odoo import Command, api, fields, models, _
+from odoo import Command, api, fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -11,13 +11,32 @@ PARAM_PREFIX = "whatsapp_central_settings."
 
 MODULE_CALLING = "odoo_whatsapp_calling"
 MODULE_BASE = "tus_meta_whatsapp_base"
+MODULE_WHATSAPP_WEB = "mail_gateway_whatsapp_web"
 MENU_CALLING_CONVERSATIONS = (
     "mail_gateway_whatsapp_messages.menu_mail_whatsapp_conversations"
 )
 
+WHATSAPP_GATEWAY_TYPES = [
+    ("whatsapp", "WhatsApp API Oficial (Meta Business)"),
+    ("whatsapp_web", "WhatsApp Web (QR Code)"),
+]
+
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
+
+    # 0. Seleção do Gateway WhatsApp
+    wa_gateway_type = fields.Selection(
+        selection=WHATSAPP_GATEWAY_TYPES,
+        string="Gateway WhatsApp",
+        default="whatsapp",
+        config_parameter=PARAM_PREFIX + "wa_gateway_type",
+        help="Selecione qual gateway WhatsApp será utilizado:\n"
+        "- WhatsApp API Oficial (Meta Business): usa a API oficial da Meta "
+        "via módulo mail_gateway_whatsapp\n"
+        "- WhatsApp Web (QR Code): conecta via WhatsApp Web escaneando QR Code "
+        "via módulo mail_gateway_whatsapp_web",
+    )
 
     # 1. Recebimento de ligações — quem deverá receber.
     # Mapeia para provider.wa_call_responsible_user_ids quando o módulo de
@@ -128,13 +147,13 @@ class ResConfigSettings(models.TransientModel):
             return [Command.set(ids)] if ids else False
 
         res.update(
+            wa_gateway_type=ICPSudo.get_param(PARAM_PREFIX + "wa_gateway_type")
+            or "whatsapp",
             wa_call_receive_user_ids=_ids("wa_call_receive_user_ids"),
             wa_call_make_user_ids=_ids("wa_call_make_user_ids"),
             wa_template_edit_user_ids=_ids("wa_template_edit_user_ids"),
             wa_call_provider_user_ids=_ids("wa_call_provider_user_ids"),
-            wa_call_default_provider_user_ids=_ids(
-                "wa_call_default_provider_user_ids"
-            ),
+            wa_call_default_provider_user_ids=_ids("wa_call_default_provider_user_ids"),
             wa_unassigned_action=(
                 ICPSudo.get_param(PARAM_PREFIX + "wa_unassigned_action") or "list"
             ),
@@ -148,7 +167,7 @@ class ResConfigSettings(models.TransientModel):
         return res
 
     def set_values(self):
-        super().set_values()
+        res = super().set_values()
         ICPSudo = self.env["ir.config_parameter"].sudo()
 
         def _store(field_name):
@@ -173,10 +192,53 @@ class ResConfigSettings(models.TransientModel):
             str(self.wa_unassigned_user_id.id) if self.wa_unassigned_user_id else "",
         )
 
-        # Sincroniza os responsáveis por receber ligações com o provider, se o
-        # módulo de chamada estiver instalado. Não é obrigatório para este
-        # módulo; se o modelo 'provider' não existir, apenas mantém o valor no
-        # parâmetro do sistema.
+        # Aplica a visibilidade do menu WhatsApp - Conversas quando houver
+        # grupos selecionados.
+        menu = self.env.ref(MENU_CALLING_CONVERSATIONS, raise_if_not_found=False)
+        if menu and self.wa_conversation_menu_group_ids:
+            menu.sudo().write(
+                {"groups_id": [(6, 0, self.wa_conversation_menu_group_ids.ids)]}
+            )
+
+        # Adapta configurações baseadas no gateway selecionado
+        self._adapt_gateway_settings()
+        return res
+
+    def _adapt_gateway_settings(self):
+        """Adapta configurações específicas quando o gateway WhatsApp é alterado."""
+        gateway_type = self.wa_gateway_type
+
+        if gateway_type == "whatsapp_web":
+            self._adapt_for_whatsapp_web()
+        elif gateway_type == "whatsapp":
+            self._adapt_for_whatsapp_official()
+
+    def _adapt_for_whatsapp_web(self):
+        """Configurações específicas para WhatsApp Web (QR Code)."""
+        # Verifica se o módulo mail_gateway_whatsapp_web está instalado
+        if not self._module_installed(MODULE_WHATSAPP_WEB):
+            _logger.warning(
+                "Módulo %s não instalado. Instale-o para usar WhatsApp Web.",
+                MODULE_WHATSAPP_WEB,
+            )
+            return
+
+        # Desabilita configurações de calling (só funcionam com API oficial)
+        # As ligações WhatsApp não funcionam com WhatsApp Web
+        _logger.info(
+            "Gateway WhatsApp Web selecionado: chamadas de voz/vídeo desabilitadas. "
+            "Use a API Oficial (Meta) para chamadas."
+        )
+
+        # Sincroniza o gateway ativo para whatsapp_web
+        self._sync_active_gateway("whatsapp_web")
+
+        # Configura webhook padrão se não configurado
+        self._ensure_whatsapp_web_webhook()
+
+    def _adapt_for_whatsapp_official(self):
+        """Configurações específicas para WhatsApp API Oficial (Meta)."""
+        # Reabilita configurações de calling
         if self.wa_call_receive_user_ids and self._module_installed(MODULE_CALLING):
             try:
                 Provider = self.env["provider"].sudo()
@@ -189,26 +251,65 @@ class ResConfigSettings(models.TransientModel):
                             ]
                         }
                     )
-            except Exception:  # modelo provider não existe neste ambiente
+            except Exception:
                 _logger.warning(
                     "Modelo 'provider' indisponível: o módulo %s não está "
-                    "instalado. A configuração de recebimento de ligações foi "
-                    "salva apenas no parâmetro do sistema.",
+                    "instalado.",
                     MODULE_CALLING,
                 )
 
-        # Aplica a visibilidade do menu WhatsApp - Conversas quando houver
-        # grupos selecionados.
-        menu = self.env.ref(MENU_CALLING_CONVERSATIONS, raise_if_not_found=False)
-        if menu and self.wa_conversation_menu_group_ids:
-            menu.sudo().write(
-                {"groups_id": [(6, 0, self.wa_conversation_menu_group_ids.ids)]}
+        # Sincroniza o gateway ativo para whatsapp
+        self._sync_active_gateway("whatsapp")
+
+        # Sincroniza providers para calling
+        self._sync_call_provider_fields()
+
+    def _sync_active_gateway(self, gateway_type):
+        """Define o gateway ativo baseado no tipo selecionado."""
+        # Desativa todos os gateways do tipo whatsapp
+        Gateways = self.env["mail.gateway"].sudo()
+        whatsapp_gateways = Gateways.search(
+            [("gateway_type", "in", ["whatsapp", "whatsapp_web"])]
+        )
+        whatsapp_gateways.write({"is_active": False})
+
+        # Ativa o primeiro gateway do tipo selecionado (ou cria se não existir)
+        target_gateway = Gateways.search([("gateway_type", "=", gateway_type)], limit=1)
+
+        if target_gateway:
+            target_gateway.write({"is_active": True})
+            _logger.info("Gateway %s ativado: %s", gateway_type, target_gateway.name)
+        else:
+            _logger.warning(
+                "Nenhum gateway do tipo %s encontrado. Crie um em Configurações > "
+                "Técnico > Email > Mail Gateways.",
+                gateway_type,
+            )
+
+    def _ensure_whatsapp_web_webhook(self):
+        """Garante que o webhook do WhatsApp Web está configurado."""
+        if not self._module_installed(MODULE_WHATSAPP_WEB):
+            return
+
+        Gateway = self.env["mail.gateway"].sudo()
+        web_gateway = Gateway.search([("gateway_type", "=", "whatsapp_web")], limit=1)
+
+        if not web_gateway:
+            return
+
+        # Verifica se o webhook está integrado
+        if web_gateway.integrated_webhook_state != "integrated":
+            _logger.info(
+                "Webhook do WhatsApp Web não integrado. Configure o webhook no "
+                "serviço Node.js apontando para: /mail/gateway/webhook/whatsapp_web/%s",
+                web_gateway.id,
             )
 
     def _module_installed(self, module_name):
         return bool(
-            self.env["ir.module.module"]
-            .search([("name", "=", module_name), ("state", "=", "installed")], limit=1)
+            self.env["ir.module.module"].search(
+                [("name", "=", module_name), ("state", "=", "installed")], limit=1
+            )
         )
 
     def _sync_call_provider_fields(self):
@@ -259,3 +360,35 @@ class ResConfigSettings(models.TransientModel):
         """Retorna os provedores compatíveis com as empresas do usuário."""
         companies = user.company_ids or self.env.company
         return all_providers.filtered(lambda p: p.company_id in companies)
+
+    # -------------------------------------------------------------------------
+    # Métodos públicos para uso em outros módulos
+    # -------------------------------------------------------------------------
+
+    @api.model
+    def get_active_gateway_type(self):
+        """Retorna o tipo de gateway WhatsApp ativo configurado."""
+        ICPSudo = self.env["ir.config_parameter"].sudo()
+        return ICPSudo.get_param(PARAM_PREFIX + "wa_gateway_type") or "whatsapp"
+
+    @api.model
+    def is_whatsapp_web_active(self):
+        """Verifica se o WhatsApp Web está ativo."""
+        return self.get_active_gateway_type() == "whatsapp_web"
+
+    @api.model
+    def is_whatsapp_official_active(self):
+        """Verifica se a API Oficial do WhatsApp está ativa."""
+        return self.get_active_gateway_type() == "whatsapp"
+
+    @api.model
+    def get_active_gateway(self):
+        """Retorna o gateway ativo configurado."""
+        gateway_type = self.get_active_gateway_type()
+        return (
+            self.env["mail.gateway"]
+            .sudo()
+            .search(
+                [("gateway_type", "=", gateway_type), ("is_active", "=", True)], limit=1
+            )
+        )

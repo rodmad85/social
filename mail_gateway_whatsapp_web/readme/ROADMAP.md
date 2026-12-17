@@ -1,0 +1,42 @@
+Roadmap
+=======
+
+Planned Features
+----------------
+
+### v18.0.2.0.0
+- [ ] Support for WhatsApp Business features (catalogs, flows)
+- [ ] Message reactions support
+- [ ] Poll messages support
+- [ ] Improved media handling (progress, thumbnails)
+- [ ] Multi-device support (WhatsApp Web multi-device beta)
+
+### v18.0.3.0.0
+- [ ] Group chat support
+- [ ] Broadcast lists
+- [ ] Message scheduling
+- [ ] Auto-reply / Away messages
+- [ ] Chatbot integration (keyword-based responses)
+
+### v18.0.4.0.0
+- [ ] End-to-end encryption verification
+- [ ] Backup/restore session via Odoo UI
+- [ ] Multiple WhatsApp numbers per gateway
+- [ ] Analytics dashboard (message volume, response times)
+- [ ] Integration with Odoo Helpdesk/CRM for ticket creation
+
+Known Limitations
+-----------------
+
+* Requires separate Node.js service (not pure Python)
+* Session tied to single browser instance (WhatsApp Web limitation)
+* No official Meta support - use at own risk
+* Media download requires message tracking implementation
+* Group chats not fully supported yet
+* QR code must be scanned manually (no headless login)
+
+Contributing
+------------
+
+Contributions are welcome! Please read our [CONTRIBUTORS.md](CONTRIBUTORS.md)
+for guidelines.

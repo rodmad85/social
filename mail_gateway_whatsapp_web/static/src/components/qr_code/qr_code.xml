@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates xml:space="preserve">
+    <t t-name="mail_gateway_whatsapp_web.QrCode" owl="1">
+        <div class="whatsapp-web-qr-container">
+            <div class="text-center p-3">
+                <h5>Scan QR Code with WhatsApp</h5>
+                <p class="text-muted small">
+                    Open WhatsApp > Settings > Linked Devices > Link a Device
+                </p>
+                <div class="qr-code-display mt-3 mb-3">
+                    <t t-if="props.qrCode">
+                        <img
+                            t-att-src="'data:image/png;base64,' + props.qrCodeImage"
+                            alt="WhatsApp Web QR Code"
+                            class="img-fluid"
+                            style="max-width: 280px;"
+                        />
+                    </t>
+                    <t t-else="">
+                        <div class="text-muted">Generating QR code...</div>
+                    </t>
+                </div>
+                <div class="status-badge">
+                    <t t-if="props.state === 'waiting'">
+                        <span class="badge bg-warning text-dark">Waiting for Scan</span>
+                    </t>
+                    <t t-elif="props.state === 'connected'">
+                        <span class="badge bg-success">Connected</span>
+                    </t>
+                    <t t-elif="props.state === 'expired'">
+                        <span class="badge bg-danger">QR Code Expired</span>
+                    </t>
+                </div>
+            </div>
+            <div class="d-flex justify-content-center gap-2 mt-3">
+                <button
+                    t-on-click="props.onCheckConnection"
+                    class="btn btn-primary btn-sm"
+                    t-att-disabled="props.checking"
+                >
+                    <t t-if="props.checking">
+                        <span
+                        class="spinner-border spinner-border-sm me-1"
+                    />Checking...
+                    </t>
+                    <t t-else="">
+                        Check Connection
+                    </t>
+                </button>
+                <button
+                    t-on-click="props.onRefreshQr"
+                    class="btn btn-secondary btn-sm"
+                    t-att-disabled="props.refreshing"
+                >
+                    <t t-if="props.refreshing">
+                        <span
+                        class="spinner-border spinner-border-sm me-1"
+                    />Refreshing...
+                    </t>
+                    <t t-else="">
+                        Refresh QR
+                    </t>
+                </button>
+            </div>
+        </div>
+    </t>
+</templates>

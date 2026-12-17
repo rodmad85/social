@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Madooit
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <!-- Add WhatsApp Web gateway type to the selection filter in search views -->
+    <record model="ir.ui.view" id="mail_gateway_search_view_inherit">
+        <field name="name">mail.gateway.search (whatsapp_web)</field>
+        <field name="model">mail.gateway</field>
+        <field name="inherit_id" ref="mail_gateway.mail_gateway_search_view" />
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='type_telegram']" position="after">
+                <filter
+                    string="WhatsApp Web"
+                    name="type_whatsapp_web"
+                    domain="[('gateway_type', '=', 'whatsapp_web')]"
+                />
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Add WhatsApp Web specific fields to list view -->
+    <record model="ir.ui.view" id="mail_gateway_list_view_inherit">
+        <field name="name">mail.gateway.list (whatsapp_web)</field>
+        <field name="model">mail.gateway</field>
+        <field name="inherit_id" ref="mail_gateway.mail_gateway_list_view" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='gateway_type']" position="after">
+                <field
+                    name="whatsapp_web_connected"
+                    invisible="gateway_type != 'whatsapp_web'"
+                />
+                <field
+                    name="whatsapp_web_phone_number"
+                    invisible="gateway_type != 'whatsapp_web'"
+                />
+            </xpath>
+        </field>
+    </record>
+</odoo>

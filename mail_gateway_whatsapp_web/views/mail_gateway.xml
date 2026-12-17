@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Madooit
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record model="ir.ui.view" id="mail_gateway_form_view">
+        <field name="name">mail.gateway.form (in mail_gateway_whatsapp_web)</field>
+        <field name="model">mail.gateway</field>
+        <field name="inherit_id" ref="mail_gateway.mail_gateway_form_view" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button
+                    type="object"
+                    name="button_get_qr_code"
+                    string="Get QR Code"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    icon="fa-qrcode"
+                    class="btn-primary"
+                />
+                <button
+                    type="object"
+                    name="button_check_connection"
+                    string="Check Connection"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    icon="fa-wifi"
+                />
+                <button
+                    type="object"
+                    name="button_disconnect_whatsapp_web"
+                    string="Disconnect"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
+                    icon="fa-unlink"
+                    confirm="Are you sure you want to disconnect WhatsApp Web?"
+                />
+            </xpath>
+            <field name="webhook_user_id" position="after">
+                <field
+                    name="whatsapp_web_service_url"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    placeholder="http://localhost:3000"
+                />
+                <field
+                    name="whatsapp_web_service_token"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    widget="password"
+                />
+                <field
+                    name="whatsapp_web_verify_token"
+                    invisible="gateway_type != 'whatsapp_web'"
+                />
+                <field
+                    name="whatsapp_web_webhook_secret"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    widget="password"
+                />
+                <field
+                    name="whatsapp_web_phone_number"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
+                />
+            </field>
+            <notebook position="inside">
+                <page
+                    name="whatsapp_web"
+                    string="WhatsApp Web Configuration"
+                    invisible="gateway_type != 'whatsapp_web'"
+                >
+                    <div class="p-3">
+                        <h4>First Steps</h4>
+                        <ol>
+                            <li>Set up the <b
+                            >WhatsApp Web Service</b> (Node.js service using whatsapp-web.js).
+                                See <a
+                                href="https://github.com/pedroslopez/whatsapp-web.js"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >whatsapp-web.js documentation</a>.</li>
+                            <li>Configure the <b
+                            >Service URL</b> (e.g., http://localhost:3000) where the Node.js service runs.</li>
+                            <li>Set a <b
+                            >Service API Token</b> to secure communication between Odoo and the service.</li>
+                            <li>Set a <b>Webhook Verify Token</b> and <b
+                            >Webhook Secret</b> for webhook validation.</li>
+                            <li>Save this record.</li>
+                            <li>Click <b
+                            >Get QR Code</b> and scan it with your WhatsApp mobile app (Settings > Linked Devices > Link a Device).</li>
+                            <li>Once connected, the <b
+                            >Phone Number</b> will appear and you can send/receive messages.</li>
+                        </ol>
+                        <h4>Service Configuration Example</h4>
+                        <pre
+                            style="background: #f5f5f5; padding: 10px; border-radius: 4px;"
+                        >
+{ "serviceUrl": "http://localhost:3000",
+  "serviceToken": "your-secure-token",
+  "verifyToken": "your-verify-token",
+  "webhookSecret": "your-webhook-secret",
+  "webhookUrl": "https://your-odoo.com/mail/gateway/webhook/whatsapp_web/&lt;gateway_id&gt;" }
+                        </pre>
+                        <h4>Status</h4>
+                        <div>
+                            <strong>Connection State:</strong>
+                            <span
+                                t-if="whatsapp_web_connected"
+                                class="text-success ms-2"
+                            >Connected</span>
+                            <span
+                                t-if="not whatsapp_web_connected"
+                                class="text-danger ms-2"
+                            >Disconnected</span>
+                            <br />
+                            <span t-if="whatsapp_web_phone_number" class="ms-2">
+                                Phone: <strong t-out="whatsapp_web_phone_number" />
+                            </span>
+                        </div>
+                    </div>
+                </page>
+            </notebook>
+        </field>
+    </record>
+</odoo>
