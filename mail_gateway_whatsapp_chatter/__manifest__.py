@@ -1,7 +1,7 @@
 {
     "name": "Mail WhatsApp Gateway Chatter",
     "summary": "Bidirectional message sync between chatter and WhatsApp",
-    "version": "18.0.1.0.2",
+    "version": "18.0.1.0.3",
     "license": "AGPL-3",
     "author": "Odoo Community Association (OCA)",
     "website": "https://github.com/OCA/social",

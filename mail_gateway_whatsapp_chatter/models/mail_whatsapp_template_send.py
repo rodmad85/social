@@ -58,10 +58,13 @@ class MailWhatsAppTemplateSend(models.Model):
             record.partner_id = False
             channel = record.channel_id
             if channel.gateway_channel_token and channel.gateway_id:
-                gc = self.env["res.partner.gateway.channel"].search([
-                    ("gateway_id", "=", channel.gateway_id.id),
-                    ("gateway_token", "=", channel.gateway_channel_token),
-                ], limit=1)
+                gc = self.env["res.partner.gateway.channel"].search(
+                    [
+                        ("gateway_id", "=", channel.gateway_id.id),
+                        ("gateway_token", "=", channel.gateway_channel_token),
+                    ],
+                    limit=1,
+                )
                 if gc:
                     record.partner_id = gc.partner_id
 
@@ -77,10 +80,13 @@ class MailWhatsAppTemplateSend(models.Model):
     def _compute_opportunity(self):
         for record in self:
             record.opportunity_id = False
-            link = self.env["mail.whatsapp.chatter.link"].search([
-                ("channel_id", "=", record.channel_id.id),
-                ("res_model", "=", "crm.lead"),
-            ], limit=1)
+            link = self.env["mail.whatsapp.chatter.link"].search(
+                [
+                    ("channel_id", "=", record.channel_id.id),
+                    ("res_model", "=", "crm.lead"),
+                ],
+                limit=1,
+            )
             if link:
                 record.opportunity_id = self.env["crm.lead"].browse(link.res_id)
 
@@ -108,13 +114,17 @@ class MailWhatsAppTemplateSend(models.Model):
             if record.remaining_time <= 0:
                 record.state = "expired"
                 continue
-            has_response = self.env["mail.message"].search_count([
-                ("channel_id", "=", record.channel_id.id),
-                ("date", ">", record.send_date),
-                ("gateway_type", "=", "whatsapp"),
-                ("author_id", "!=", False),
-                ("author_id", "!=", self.env.user.partner_id.id),
-            ], limit=1)
+            has_response = self.env["mail.message"].search_count(
+                [
+                    ("model", "=", "discuss.channel"),
+                    ("res_id", "=", record.channel_id.id),
+                    ("date", ">", record.send_date),
+                    ("gateway_type", "=", "whatsapp"),
+                    ("author_id", "!=", False),
+                    ("author_id", "!=", self.env.user.partner_id.id),
+                ],
+                limit=1,
+            )
             if has_response:
                 record.state = "responded"
             else:
