@@ -27,6 +27,10 @@ ignored while a `draft`, `pending` or `sent` notification already exists.
 When the rule is recurring, each successful send enqueues the next
 occurrence until the configured end date.
 
+A notification can also be created manually without an event key, source
+model or source record; only the recipient, template and scheduled date are
+required. The event key and model on rules are optional as well.
+
 Sending uses the standard gateway API
 (`res.partner._whatsapp_get_channel()` + `message_post` with
 `whatsapp_template_id` in the context), so template variables and the 24h

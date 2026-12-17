@@ -95,6 +95,41 @@ class TestWhatsappNotification(TransactionCase):
         self.assertFalse(result)
         self.assertFalse(self._notifications_for("unknown_event"))
 
+    def test_rule_without_event_key_or_model_is_allowed(self):
+        rule = self._create_rule(event_key=False, model_id=False)
+        self.assertFalse(rule.event_key)
+        self.assertFalse(rule.model_id)
+        self.assertFalse(rule._get_records_to_schedule())
+
+    def test_notification_without_source_is_allowed(self):
+        notification = self.env["whatsapp.notification"].create(
+            {
+                "partner_id": self.partner.id,
+                "template_id": self.template.id,
+                "scheduled_date": "2026-01-10 09:00:00",
+            }
+        )
+        self.assertFalse(notification.event_key)
+        self.assertFalse(notification.res_model)
+        self.assertFalse(notification.res_id)
+        self.assertFalse(notification.record_name)
+        self.assertEqual(
+            notification.name,
+            "- / Test Patient / Test Notification Template",
+        )
+        self.patch(
+            self.env.registry["whatsapp.notification"],
+            "_send_whatsapp",
+            lambda rec: rec.env["mail.message"],
+        )
+        notification.action_send()
+        self.assertEqual(notification.state, "sent")
+
+    def test_auto_schedule_without_model_is_a_noop(self):
+        self._create_rule(model_id=False, auto_schedule=True)
+        self.env["whatsapp.notification"]._cron_process_notifications()
+        self.assertFalse(self._notifications_for())
+
     def test_rule_without_template_is_skipped(self):
         self._create_rule(template_id=False)
         result = self.env["whatsapp.notification"].schedule("test_event", self.partner)

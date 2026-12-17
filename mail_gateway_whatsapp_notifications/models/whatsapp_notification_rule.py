@@ -28,14 +28,12 @@ class WhatsappNotificationRule(models.Model):
     active = fields.Boolean(default=True)
     sequence = fields.Integer(default=10)
     event_key = fields.Char(
-        required=True,
         index=True,
         help="Technical key used by other addons to enqueue notifications, "
         "e.g. 'clinical_appointment_confirmation'.",
     )
     model_id = fields.Many2one(
         "ir.model",
-        required=True,
         ondelete="cascade",
         domain=[("transient", "=", False)],
         help="Any Odoo model whose records should trigger a notification.",
@@ -187,29 +185,32 @@ class WhatsappNotificationRule(models.Model):
     )
     def _check_field_names(self):
         for rule in self:
-            source_fields = self.env[rule.model]._fields
-            if (
-                rule.recipient_type == "record"
-                and rule.recipient_field not in source_fields
-            ):
-                raise ValidationError(
-                    self.env._(
-                        "The recipient field '%s' does not exist on the source model.",
-                        rule.recipient_field,
+            if rule.model_id:
+                source_fields = self.env[rule.model]._fields
+                if (
+                    rule.recipient_type == "record"
+                    and rule.recipient_field not in source_fields
+                ):
+                    raise ValidationError(
+                        self.env._(
+                            "The recipient field '%s' does not exist on the "
+                            "source model.",
+                            rule.recipient_field,
+                        )
                     )
-                )
+                if rule.date_field and rule.date_field not in source_fields:
+                    raise ValidationError(
+                        self.env._(
+                            "The date field '%s' does not exist on the source "
+                            "model.",
+                            rule.date_field,
+                        )
+                    )
             if rule.phone_field not in self.env["res.partner"]._fields:
                 raise ValidationError(
                     self.env._(
                         "The phone field '%s' does not exist on res.partner.",
                         rule.phone_field,
-                    )
-                )
-            if rule.date_field and rule.date_field not in source_fields:
-                raise ValidationError(
-                    self.env._(
-                        "The date field '%s' does not exist on the source model.",
-                        rule.date_field,
                     )
                 )
             if rule.partner_type_field:
@@ -262,7 +263,7 @@ class WhatsappNotificationRule(models.Model):
         """Return the source records matching the rule domain."""
         self.ensure_one()
         if not self.model:
-            return self.env["res.partner"]
+            return self.env["res.partner"].browse()
         try:
             domain = literal_eval(self.domain or "[]")
         except (ValueError, SyntaxError, TypeError):

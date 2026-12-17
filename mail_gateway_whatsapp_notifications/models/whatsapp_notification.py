@@ -23,10 +23,10 @@ class WhatsappNotification(models.Model):
     rule_id = fields.Many2one(
         "whatsapp.notification.rule", ondelete="set null", index=True
     )
-    event_key = fields.Char(required=True, index=True)
-    res_model = fields.Char(required=True, index=True)
+    event_key = fields.Char(index=True)
+    res_model = fields.Char(index=True)
     res_id = fields.Many2oneReference(
-        string="Source Record ID", model_field="res_model", required=True, index=True
+        string="Source Record ID", model_field="res_model", index=True
     )
     record_name = fields.Char(compute="_compute_record_name", store=False)
     partner_id = fields.Many2one("res.partner", required=True, ondelete="cascade")
@@ -63,7 +63,7 @@ class WhatsappNotification(models.Model):
     def _compute_name(self):
         for notification in self:
             notification.name = (
-                f"{notification.event_key} / "
+                f"{notification.event_key or '-'} / "
                 f"{notification.partner_id.display_name or '-'} / "
                 f"{notification.template_id.name or '-'}"
             )
@@ -182,10 +182,12 @@ class WhatsappNotification(models.Model):
             raise UserError(
                 self.env._("The partner has no WhatsApp phone number configured.")
             )
-        body = template.with_context(
-            default_res_model=self.res_model,
-            default_res_id=self.res_id,
-        ).render_body_message()
+        source_context = {}
+        if self.res_model:
+            source_context["default_res_model"] = self.res_model
+            if self.res_id:
+                source_context["default_res_id"] = self.res_id
+        body = template.with_context(**source_context).render_body_message()
         channel = partner._whatsapp_get_channel(phone_field, gateway)
         if not channel:
             raise UserError(
@@ -193,8 +195,7 @@ class WhatsappNotification(models.Model):
             )
         return channel.with_context(
             whatsapp_template_id=template.id,
-            default_res_model=self.res_model,
-            default_res_id=self.res_id,
+            **source_context,
         ).message_post(
             body=body,
             subtype_xmlid="mail.mt_comment",

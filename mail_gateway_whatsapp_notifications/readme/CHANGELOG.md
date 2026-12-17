@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.0.2.3.0
+
+* Make event key and source model (and source record) optional on
+  notifications, so they can be created manually without a source record.
+* Make event key and model optional on notification rules.
+
 ## 18.0.2.2.0
 
 * Add yearly recurrence.
