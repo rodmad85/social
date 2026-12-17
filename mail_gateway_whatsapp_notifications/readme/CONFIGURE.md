@@ -11,13 +11,21 @@
    - **Template**: an approved `mail.whatsapp.template`. A rule without a
      template is simply ignored, so it can be created before the template is
      approved.
-   - **Recipient Field**: name of a `res.partner` Many2one on the source model
-     (default `partner_id`).
+   - **Recipient Type**: how the recipients are resolved:
+     - *Field on the source record*: follow a `res.partner` Many2one field
+       named in **Recipient Field** (default `partner_id`);
+     - *Selected contacts*: notify the fixed list in **Selected Contacts**;
+     - *Contact types*: notify every contact tagged with one of the
+       categories in **Contact Types**.
    - **Phone Field**: field of `res.partner` holding the WhatsApp number
      (default `mobile`).
    - **Date Field** and **Offset**: the send date is computed from that
      Date/Datetime field plus `offset_days` / `offset_hours`. Use a negative
      offset for reminders sent before an appointment.
+   - **Recurrence**: **No recurrence**, **Daily**, **Weekly** or **Monthly**
+     with an interval and an optional end date. After each successful send the
+     next occurrence is queued automatically (past occurrences are skipped,
+     and nothing is queued after the end date).
    - **Auto Schedule** and **Domain**: let the cron scan the model (static
      Python literal domain) and enqueue matching records automatically.
    - **Max Retries**: how many times a failed send is retried (one hour apart).

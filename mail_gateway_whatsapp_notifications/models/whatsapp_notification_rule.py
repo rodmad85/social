@@ -51,10 +51,54 @@ class WhatsappNotificationRule(models.Model):
     gateway_id = fields.Many2one(
         "mail.gateway", related="template_id.gateway_id", store=True, readonly=True
     )
+    recipient_type = fields.Selection(
+        [
+            ("record", "Field on the source record"),
+            ("partners", "Selected contacts"),
+            ("category", "Contact types"),
+        ],
+        default="record",
+        required=True,
+        help="How the recipients are resolved:\n"
+        "* Field on the source record: follow a Many2one field to res.partner;\n"
+        "* Selected contacts: notify the fixed list of contacts below;\n"
+        "* Contact types: notify every contact tagged with one of the selected "
+        "contact categories.",
+    )
     recipient_field = fields.Char(
         required=True,
         default="partner_id",
         help="Name of a res.partner Many2one field on the source model.",
+    )
+    recipient_partner_ids = fields.Many2many(
+        "res.partner",
+        string="Selected Contacts",
+        help="Contacts notified when the recipient type is 'Selected contacts'.",
+    )
+    partner_category_ids = fields.Many2many(
+        "res.partner.category",
+        string="Contact Types",
+        help="Every contact tagged with one of these categories is notified "
+        "when the recipient type is 'Contact types'.",
+    )
+    recurrence_type = fields.Selection(
+        [
+            ("none", "No recurrence"),
+            ("daily", "Daily"),
+            ("weekly", "Weekly"),
+            ("monthly", "Monthly"),
+        ],
+        default="none",
+        required=True,
+        help="Repeat the notification after each successful send.",
+    )
+    recurrence_interval = fields.Integer(
+        default=1,
+        help="Number of days, weeks or months between two occurrences.",
+    )
+    recurrence_end_date = fields.Date(
+        help="Stop scheduling occurrences after this date. Leave empty to "
+        "repeat indefinitely.",
     )
     phone_field = fields.Char(
         required=True,
@@ -93,11 +137,22 @@ class WhatsappNotificationRule(models.Model):
         ),
     ]
 
-    @api.constrains("model_id", "recipient_field", "phone_field", "date_field")
+    @api.constrains(
+        "recipient_type",
+        "model_id",
+        "recipient_field",
+        "phone_field",
+        "date_field",
+        "recurrence_type",
+        "recurrence_interval",
+    )
     def _check_field_names(self):
         for rule in self:
             source_fields = self.env[rule.model]._fields
-            if rule.recipient_field not in source_fields:
+            if (
+                rule.recipient_type == "record"
+                and rule.recipient_field not in source_fields
+            ):
                 raise ValidationError(
                     self.env._(
                         "The recipient field '%s' does not exist on the source model.",
@@ -118,6 +173,10 @@ class WhatsappNotificationRule(models.Model):
                         rule.date_field,
                     )
                 )
+            if rule.recurrence_type != "none" and rule.recurrence_interval < 1:
+                raise ValidationError(
+                    self.env._("The recurrence interval must be at least 1.")
+                )
 
     def _compute_scheduled_date(self, record):
         """Return the send date for ``record`` (source date plus offsets)."""
@@ -129,12 +188,20 @@ class WhatsappNotificationRule(models.Model):
             scheduled = fields.Datetime.to_datetime(record[self.date_field]) or now
         return scheduled + timedelta(days=self.offset_days, hours=self.offset_hours)
 
-    def _get_partner(self, record):
-        """Resolve the res.partner that will receive the WhatsApp message."""
+    def _get_partners(self, record):
+        """Resolve the res.partners that will receive the notification."""
         self.ensure_one()
+        if self.recipient_type == "partners":
+            return self.recipient_partner_ids
+        if self.recipient_type == "category":
+            if not self.partner_category_ids:
+                return self.env["res.partner"]
+            return self.env["res.partner"].search(
+                [("category_id", "in", self.partner_category_ids.ids)]
+            )
         if self.recipient_field in record._fields:
             partner = record[self.recipient_field]
-            if partner._name == "res.partner":
+            if partner and partner._name == "res.partner":
                 return partner
         if "partner_id" in record._fields:
             return record.partner_id

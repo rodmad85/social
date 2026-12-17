@@ -22,8 +22,10 @@ self.env["whatsapp.notification"].schedule(
 The call is safe to make unconditionally: when no active rule matches the
 event key and model, or when the rule has no template yet, nothing is created
 and a debug message is logged. A rule is required for each `(event_key,
-model, company)`; duplicates for the same source record are ignored while a
-`draft`, `pending` or `sent` notification already exists.
+model, company)`; duplicates for the same source record and recipient are
+ignored while a `draft`, `pending` or `sent` notification already exists.
+When the rule is recurring, each successful send enqueues the next
+occurrence until the configured end date.
 
 Sending uses the standard gateway API
 (`res.partner._whatsapp_get_channel()` + `message_post` with

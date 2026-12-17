@@ -158,3 +158,90 @@ class TestWhatsappNotification(TransactionCase):
         notification.action_reset()
         self.assertEqual(notification.state, "pending")
         self.assertEqual(notification.retry_count, 0)
+
+    def test_multiple_selected_recipients(self):
+        second = self.env["res.partner"].create({"name": "Second Patient"})
+        third = self.env["res.partner"].create({"name": "Third Patient"})
+        self._create_rule(
+            recipient_type="partners",
+            recipient_partner_ids=[(6, 0, (second | third).ids)],
+        )
+        notifications = self.env["whatsapp.notification"].schedule(
+            "test_event", self.partner
+        )
+        self.assertEqual(len(notifications), 2)
+        self.assertEqual(notifications.partner_id, second | third)
+
+    def test_recipients_by_contact_type(self):
+        category = self.env["res.partner.category"].create(
+            {"name": "Test Clinic Patients"}
+        )
+        category_patient = self.env["res.partner"].create(
+            {"name": "Tagged Patient", "category_id": [(6, 0, category.ids)]}
+        )
+        self._create_rule(
+            recipient_type="category",
+            partner_category_ids=[(6, 0, category.ids)],
+        )
+        notifications = self.env["whatsapp.notification"].schedule(
+            "test_event", self.partner
+        )
+        self.assertEqual(len(notifications), 1)
+        self.assertEqual(notifications.partner_id, category_patient)
+
+    @freeze_time("2026-01-10 08:00:00")
+    def test_recurrence_schedules_next_notification(self):
+        rule = self._create_rule(
+            recurrence_type="daily",
+            recurrence_interval=2,
+            recurrence_end_date="2026-01-20",
+        )
+        notification = self.env["whatsapp.notification"].schedule(
+            "test_event", self.partner, scheduled_date="2026-01-10 09:00:00"
+        )
+        self.patch(
+            self.env.registry["whatsapp.notification"],
+            "_send_whatsapp",
+            lambda rec: rec.env["mail.message"],
+        )
+        notification.action_send()
+        next_one = self.env["whatsapp.notification"].search(
+            [("rule_id", "=", rule.id), ("state", "=", "pending")]
+        )
+        self.assertEqual(len(next_one), 1)
+        self.assertEqual(
+            next_one.scheduled_date,
+            fields.Datetime.to_datetime("2026-01-12 09:00:00"),
+        )
+        # Sending the first notification again must not duplicate the next one.
+        notification.action_send()
+        self.assertEqual(
+            len(
+                self.env["whatsapp.notification"].search(
+                    [("rule_id", "=", rule.id), ("state", "=", "pending")]
+                )
+            ),
+            1,
+        )
+
+    @freeze_time("2026-01-10 08:00:00")
+    def test_recurrence_stops_after_end_date(self):
+        self._create_rule(
+            recurrence_type="daily",
+            recurrence_interval=1,
+            recurrence_end_date="2026-01-10",
+        )
+        notification = self.env["whatsapp.notification"].schedule(
+            "test_event", self.partner, scheduled_date="2026-01-10 09:00:00"
+        )
+        self.patch(
+            self.env.registry["whatsapp.notification"],
+            "_send_whatsapp",
+            lambda rec: rec.env["mail.message"],
+        )
+        notification.action_send()
+        self.assertFalse(
+            self.env["whatsapp.notification"].search(
+                [("event_key", "=", "test_event"), ("state", "=", "pending")]
+            )
+        )

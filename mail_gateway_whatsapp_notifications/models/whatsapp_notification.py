@@ -4,6 +4,8 @@
 import logging
 from datetime import timedelta
 
+from dateutil.relativedelta import relativedelta
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -114,8 +116,8 @@ class WhatsappNotification(models.Model):
                 )
                 continue
             for record in records:
-                partner = rule._get_partner(record)
-                if not partner:
+                partners = rule._get_partners(record)
+                if not partners:
                     _logger.debug(
                         "No partner found for %s,%s on rule %s",
                         records._name,
@@ -123,38 +125,40 @@ class WhatsappNotification(models.Model):
                         rule.name,
                     )
                     continue
-                existing = self.search(
-                    [
-                        ("rule_id", "=", rule.id),
-                        ("res_model", "=", records._name),
-                        ("res_id", "=", record.id),
-                        ("state", "in", ["draft", "pending", "sent"]),
-                    ],
-                    limit=1,
-                )
-                if existing:
-                    continue
-                phone = (
-                    partner[rule.phone_field]
-                    if rule.phone_field in partner._fields
-                    else False
-                )
-                notifications |= self.create(
-                    {
-                        "rule_id": rule.id,
-                        "event_key": rule.event_key,
-                        "res_model": records._name,
-                        "res_id": record.id,
-                        "partner_id": partner.id,
-                        "phone_field": rule.phone_field,
-                        "phone": phone,
-                        "template_id": rule.template_id.id,
-                        "scheduled_date": scheduled_date
-                        or rule._compute_scheduled_date(record),
-                        "state": "pending",
-                        "company_id": rule.company_id.id or self.env.company.id,
-                    }
-                )
+                for partner in partners:
+                    existing = self.search(
+                        [
+                            ("rule_id", "=", rule.id),
+                            ("res_model", "=", records._name),
+                            ("res_id", "=", record.id),
+                            ("partner_id", "=", partner.id),
+                            ("state", "in", ["draft", "pending", "sent"]),
+                        ],
+                        limit=1,
+                    )
+                    if existing:
+                        continue
+                    phone = (
+                        partner[rule.phone_field]
+                        if rule.phone_field in partner._fields
+                        else False
+                    )
+                    notifications |= self.create(
+                        {
+                            "rule_id": rule.id,
+                            "event_key": rule.event_key,
+                            "res_model": records._name,
+                            "res_id": record.id,
+                            "partner_id": partner.id,
+                            "phone_field": rule.phone_field,
+                            "phone": phone,
+                            "template_id": rule.template_id.id,
+                            "scheduled_date": scheduled_date
+                            or rule._compute_scheduled_date(record),
+                            "state": "pending",
+                            "company_id": rule.company_id.id or self.env.company.id,
+                        }
+                    )
         return notifications
 
     def _send_whatsapp(self):
@@ -215,6 +219,67 @@ class WhatsappNotification(models.Model):
         self.write(vals)
         return True
 
+    def _next_recurrence_date(self):
+        """Return the next scheduled date for a recurring rule, or False."""
+        self.ensure_one()
+        rule = self.rule_id
+        if not rule or rule.recurrence_type == "none":
+            return False
+        interval = max(rule.recurrence_interval, 1)
+
+        def _add(dt):
+            if rule.recurrence_type == "daily":
+                return dt + timedelta(days=interval)
+            if rule.recurrence_type == "weekly":
+                return dt + timedelta(weeks=interval)
+            return dt + relativedelta(months=interval)
+
+        next_date = _add(self.scheduled_date or fields.Datetime.now())
+        now = fields.Datetime.now()
+        # Skip occurrences that are already in the past (e.g. after downtime).
+        for _ in range(10000):
+            if next_date > now:
+                break
+            next_date = _add(next_date)
+        if rule.recurrence_end_date and next_date.date() > rule.recurrence_end_date:
+            return False
+        return next_date
+
+    def _schedule_next_recurrence(self):
+        """Enqueue the next occurrence of a recurring notification."""
+        self.ensure_one()
+        rule = self.rule_id
+        next_date = self._next_recurrence_date()
+        if not next_date:
+            return self.env["whatsapp.notification"]
+        existing = self.search(
+            [
+                ("rule_id", "=", rule.id),
+                ("res_model", "=", self.res_model),
+                ("res_id", "=", self.res_id),
+                ("partner_id", "=", self.partner_id.id),
+                ("state", "in", ["draft", "pending"]),
+            ],
+            limit=1,
+        )
+        if existing:
+            return existing
+        return self.create(
+            {
+                "rule_id": rule.id,
+                "event_key": self.event_key,
+                "res_model": self.res_model,
+                "res_id": self.res_id,
+                "partner_id": self.partner_id.id,
+                "phone_field": self.phone_field,
+                "phone": self.phone,
+                "template_id": self.template_id.id,
+                "scheduled_date": next_date,
+                "state": "pending",
+                "company_id": self.company_id.id,
+            }
+        )
+
     def action_send(self):
         """Send the notifications in this recordset, one savepoint at a time."""
         for notification in self.filtered(
@@ -231,6 +296,7 @@ class WhatsappNotification(models.Model):
                             "error_message": False,
                         }
                     )
+                    notification._schedule_next_recurrence()
             except Exception as error:  # pylint: disable=broad-except
                 _logger.warning(
                     "WhatsApp notification %s failed: %s", notification.id, error

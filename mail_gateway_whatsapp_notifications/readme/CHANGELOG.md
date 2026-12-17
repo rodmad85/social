@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.0.2.0.0
+
+* Add notification recurrence (daily, weekly, monthly with interval and
+  optional end date).
+* Add recipient resolution modes: field on the source record, selected
+  contacts (multiple) or contact types (categories).
+* Fix installation error caused by the `numbercall` field, which was removed
+  from `ir.cron` in Odoo 18.
+
 ## 18.0.1.0.1
 
 * Fix installation error caused by the `numbercall` field, which was removed

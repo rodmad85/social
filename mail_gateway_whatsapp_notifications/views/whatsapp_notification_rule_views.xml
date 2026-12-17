@@ -10,6 +10,8 @@
                 <field name="event_key" />
                 <field name="model_id" />
                 <field name="template_id" />
+                <field name="recipient_type" />
+                <field name="recurrence_type" />
                 <field name="auto_schedule" />
                 <field name="active" widget="boolean_toggle" />
             </list>
@@ -50,7 +52,21 @@
                             <field name="sequence" />
                         </group>
                         <group name="scheduling" string="Scheduling">
-                            <field name="recipient_field" />
+                            <field name="recipient_type" />
+                            <field
+                                name="recipient_field"
+                                invisible="recipient_type != 'record'"
+                            />
+                            <field
+                                name="recipient_partner_ids"
+                                widget="many2many_tags"
+                                invisible="recipient_type != 'partners'"
+                            />
+                            <field
+                                name="partner_category_ids"
+                                widget="many2many_tags"
+                                invisible="recipient_type != 'category'"
+                            />
                             <field name="phone_field" />
                             <field name="date_field" />
                             <field name="offset_days" />
@@ -59,6 +75,17 @@
                             <field name="domain" invisible="not auto_schedule" />
                             <field name="max_records" invisible="not auto_schedule" />
                             <field name="max_retries" />
+                        </group>
+                        <group name="recurrence" string="Recurrence">
+                            <field name="recurrence_type" />
+                            <field
+                                name="recurrence_interval"
+                                invisible="recurrence_type == 'none'"
+                            />
+                            <field
+                                name="recurrence_end_date"
+                                invisible="recurrence_type == 'none'"
+                            />
                         </group>
                     </group>
                     <notebook>
