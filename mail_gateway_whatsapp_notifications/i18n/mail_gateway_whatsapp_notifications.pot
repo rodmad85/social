@@ -1,0 +1,520 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* mail_gateway_whatsapp_notifications
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 18.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-17 17:10+0000\n"
+"PO-Revision-Date: 2026-12-17 17:10+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__active
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_search
+msgid "Active"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__model_id
+msgid "Any Odoo model whose records should trigger a notification."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__template_id
+msgid ""
+"Approved Meta WhatsApp template used to render the message. Rules left "
+"without a template are ignored until configured."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_search
+msgid "Archived"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__auto_schedule
+msgid "Auto Schedule"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.actions.act_window,help:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_action
+msgid ""
+"Bind an approved WhatsApp template to any Odoo model and decide\n"
+"                when the message should be sent."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Cancel"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification__state__cancelled
+msgid "Cancelled"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__company_id
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__company_id
+msgid "Company"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_category_ids
+msgid "Contact Types"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__category
+msgid "Contact types"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_partner_ids
+msgid "Contacts notified when the recipient type is 'Selected contacts'."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.actions.act_window,help:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_action
+msgid "Create a notification rule"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__create_uid
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__create_uid
+msgid "Created by"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__create_date
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__create_date
+msgid "Created on"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recurrence_type__daily
+msgid "Daily"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__date_field
+msgid "Date Field"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__date_field
+msgid ""
+"Date/Datetime field on the source model used to compute the scheduled date. "
+"Leave empty to send as soon as possible."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Definition"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Delivery"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__display_name
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__domain
+msgid "Domain"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification__state__draft
+msgid "Draft"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification__state__error
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_search
+msgid "Error"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__error_message
+msgid "Error Message"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__event_key
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__event_key
+msgid "Event Key"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__partner_category_ids
+msgid ""
+"Every contact tagged with one of these categories is notified when the "
+"recipient type is 'Contact types'."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__record
+msgid "Field on the source record"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__gateway_id
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__gateway_id
+msgid "Gateway"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_type
+msgid ""
+"How the recipients are resolved:\n"
+"* Field on the source record: follow a Many2one field to res.partner;\n"
+"* Selected contacts: notify the fixed list of contacts below;\n"
+"* Contact types: notify every contact tagged with one of the selected contact categories."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__id
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__id
+msgid "ID"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__write_uid
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__write_uid
+msgid "Last Updated by"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__write_date
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__write_date
+msgid "Last Updated on"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__auto_schedule
+msgid ""
+"Let the cron scan this model and enqueue notifications automatically for the"
+" records matching the domain."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__max_records
+msgid "Max Records"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__max_retries
+msgid "Max Retries"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__message_id
+msgid "Message"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__model
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__model_id
+msgid "Model"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recurrence_type__monthly
+msgid "Monthly"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__name
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__name
+msgid "Name"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_field
+msgid "Name of a res.partner Many2one field on the source model."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__phone_field
+msgid "Name of the phone field on res.partner (for instance mobile)."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recurrence_type__none
+msgid "No recurrence"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.actions.act_window,help:mail_gateway_whatsapp_notifications.whatsapp_notification_action
+msgid "No scheduled WhatsApp notifications"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Notification Rule"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.actions.act_window,name:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_action
+msgid "Notification Rules"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.actions.act_window,help:mail_gateway_whatsapp_notifications.whatsapp_notification_action
+msgid ""
+"Notifications are queued here by the configured rules and sent\n"
+"                by the scheduled action."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.actions.act_window,name:mail_gateway_whatsapp_notifications.whatsapp_notification_action
+#: model:ir.ui.menu,name:mail_gateway_whatsapp_notifications.menu_whatsapp_notification
+msgid "Notificações"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_interval
+msgid "Number of days, weeks or months between two occurrences."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__offset_days
+msgid "Offset Days"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__offset_hours
+msgid "Offset Hours"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.constraint,message:mail_gateway_whatsapp_notifications.constraint_whatsapp_notification_rule_event_key_model_company_uniq
+msgid "Only one rule per event key, model and company is allowed."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__partner_id
+msgid "Partner"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification__state__pending
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_search
+msgid "Pending"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__phone
+msgid "Phone"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__phone_field
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__phone_field
+msgid "Phone Field"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__domain
+msgid "Python literal domain used by the cron and by 'Schedule Now'."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_field
+msgid "Recipient Field"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_type
+msgid "Recipient Type"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__record_name
+msgid "Record Name"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Recurrence"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_end_date
+msgid "Recurrence End Date"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_interval
+msgid "Recurrence Interval"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_type
+msgid "Recurrence Type"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.ui.menu,name:mail_gateway_whatsapp_notifications.menu_whatsapp_notification_rule
+msgid "Regras de Notificação"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_type
+msgid "Repeat the notification after each successful send."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__res_model
+msgid "Res Model"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Reset"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Result"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__retry_count
+msgid "Retry Count"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__rule_id
+msgid "Rule"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Schedule Now"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__scheduled_date
+msgid "Scheduled Date"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Scheduled Notification"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__notification_ids
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Scheduled Notifications"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model,name:mail_gateway_whatsapp_notifications.model_whatsapp_notification
+msgid "Scheduled WhatsApp Template Notification"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "Scheduling"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recipient_partner_ids
+msgid "Selected Contacts"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recipient_type__partners
+msgid "Selected contacts"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Send Now"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification__state__sent
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_search
+msgid "Sent"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__sent_date
+msgid "Sent Date"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__sequence
+msgid "Sequence"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_view_form
+msgid "Source"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__res_id
+msgid "Source Record ID"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__state
+msgid "State"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__recurrence_end_date
+msgid ""
+"Stop scheduling occurrences after this date. Leave empty to repeat "
+"indefinitely."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,help:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__event_key
+msgid ""
+"Technical key used by other addons to enqueue notifications, e.g. "
+"'clinical_appointment_confirmation'."
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification__template_id
+#: model:ir.model.fields,field_description:mail_gateway_whatsapp_notifications.field_whatsapp_notification_rule__template_id
+msgid "Template"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model.fields.selection,name:mail_gateway_whatsapp_notifications.selection__whatsapp_notification_rule__recurrence_type__weekly
+msgid "Weekly"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.model,name:mail_gateway_whatsapp_notifications.model_whatsapp_notification_rule
+msgid "WhatsApp Template Notification Rule"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model:ir.actions.server,name:mail_gateway_whatsapp_notifications.ir_cron_whatsapp_notification_ir_actions_server
+msgid "WhatsApp: Schedule and Send Template Notifications"
+msgstr ""
+
+#. module: mail_gateway_whatsapp_notifications
+#: model_terms:ir.ui.view,arch_db:mail_gateway_whatsapp_notifications.whatsapp_notification_rule_view_form
+msgid "e.g. Appointment confirmation"
+msgstr ""
