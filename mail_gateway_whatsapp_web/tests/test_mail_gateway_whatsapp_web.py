@@ -69,6 +69,18 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
             with self.assertRaisesRegex(UserError, "localhost:3000"):
                 self.gateway.button_get_qr_code()
 
+    def test_generate_service_token(self):
+        """The action generates a new random Service API Token."""
+        action = self.gateway.action_generate_whatsapp_web_service_token()
+        token = self.gateway.whatsapp_web_service_token
+        self.assertTrue(token)
+        self.assertNotEqual(token, "test-token")
+        self.assertEqual(action["params"]["type"], "success")
+        self.assertIn(token, action["params"]["message"])
+        # Generating again replaces the token with a new value
+        self.gateway.action_generate_whatsapp_web_service_token()
+        self.assertNotEqual(self.gateway.whatsapp_web_service_token, token)
+
     def test_get_qr_code_success(self):
         """The QR wizard is opened when the service returns a QR code."""
         response = Mock()

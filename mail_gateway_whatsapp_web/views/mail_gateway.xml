@@ -81,11 +81,20 @@
                     invisible="gateway_type != 'whatsapp_web'"
                     placeholder="http://localhost:3000"
                 />
-                <field
-                    name="whatsapp_web_service_token"
+                <label
+                    for="whatsapp_web_service_token"
                     invisible="gateway_type != 'whatsapp_web'"
-                    widget="password"
                 />
+                <div class="o_row" invisible="gateway_type != 'whatsapp_web'">
+                    <field name="whatsapp_web_service_token" nolabel="1" />
+                    <button
+                        name="action_generate_whatsapp_web_service_token"
+                        type="object"
+                        class="btn-secondary"
+                        icon="fa-refresh"
+                        title="Generate Token"
+                    />
+                </div>
                 <field
                     name="whatsapp_web_verify_token"
                     invisible="gateway_type != 'whatsapp_web'"

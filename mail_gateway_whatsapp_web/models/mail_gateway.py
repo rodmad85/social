@@ -83,6 +83,28 @@ class MailGateway(models.Model):
                 vals["token"] = secrets.token_urlsafe(24)
         return super().create(vals_list)
 
+    def action_generate_whatsapp_web_service_token(self):
+        """Generate a random Service API Token for WhatsApp Web."""
+        self.ensure_one()
+        if self.gateway_type != "whatsapp_web":
+            raise UserError(self.env._("This gateway is not a WhatsApp Web gateway."))
+        token = secrets.token_urlsafe(32)
+        self.write({"whatsapp_web_service_token": token})
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": self.env._("Service API Token Generated"),
+                "type": "success",
+                "message": self.env._(
+                    "Copy this token to SERVICE_TOKEN in the WhatsApp Web "
+                    "service configuration: %(token)s",
+                    token=token,
+                ),
+                "sticky": True,
+            },
+        }
+
     def button_get_qr_code(self):
         """Get QR code from WhatsApp Web service."""
         self.ensure_one()
