@@ -4,6 +4,7 @@
 import logging
 
 from odoo import Command, api, fields, models
+from odoo.tools.translate import _
 
 _logger = logging.getLogger(__name__)
 
@@ -392,3 +393,98 @@ class ResConfigSettings(models.TransientModel):
                 [("gateway_type", "=", gateway_type), ("is_active", "=", True)], limit=1
             )
         )
+
+    # -------------------------------------------------------------------------
+    # Migração de gateway de conversas WhatsApp
+    # -------------------------------------------------------------------------
+
+    @api.model
+    def check_conversation_gateway_migration(self, channel_id):
+        """Verifica se uma conversa do WhatsApp precisa ser migrada para o
+        gateway configurado nas Definições do WhatsApp Central.
+
+        Retorna um dicionário com:
+          * ``need_migration``: booleano indicando se há desalinhamento;
+          * ``current_gateway_type``: tipo do gateway atual da conversa;
+          * ``target_gateway_type``: tipo do gateway configurado;
+          * ``wizard_action``: ação para abrir o wizard de confirmação (apenas
+            quando ``need_migration`` for True).
+        """
+        channel = self.env["discuss.channel"].browse(channel_id)
+        if not channel.exists():
+            return {"need_migration": False}
+
+        gateway = channel.gateway_id
+        current_gateway_type = gateway.gateway_type if gateway else False
+        target_gateway_type = self.get_active_gateway_type()
+
+        # Só considera conversas do WhatsApp (qualquer um dos dois gateways)
+        if current_gateway_type not in ("whatsapp", "whatsapp_web"):
+            return {"need_migration": False}
+
+        need_migration = current_gateway_type != target_gateway_type
+
+        result = {
+            "need_migration": need_migration,
+            "current_gateway_type": current_gateway_type,
+            "target_gateway_type": target_gateway_type,
+        }
+
+        if need_migration:
+            result["wizard_action"] = {
+                "type": "ir.actions.act_window",
+                "name": _("Migração de Gateway WhatsApp"),
+                "res_model": "whatsapp.gateway.migration.wizard",
+                "view_mode": "form",
+                "views": [[False, "form"]],
+                "target": "new",
+                "context": {
+                    "default_channel_id": channel.id,
+                },
+            }
+
+        return result
+
+    @api.model
+    def migrate_conversation_gateway(self, channel_id, target_gateway_type):
+        """Realiza a migração de uma conversa do WhatsApp para outro gateway.
+
+        Atualiza o gateway do canal, o gateway_type das mensagens e das
+        notificações gateway vinculadas ao canal.
+        """
+        channel = self.env["discuss.channel"].browse(channel_id)
+        if not channel.exists():
+            return False
+
+        Gateway = self.env["mail.gateway"].sudo()
+        target_gateway = Gateway.search(
+            [
+                ("gateway_type", "=", target_gateway_type),
+                ("is_active", "=", True),
+            ],
+            limit=1,
+        )
+        if not target_gateway:
+            return False
+
+        # Atualiza o gateway do canal
+        channel.sudo().write({"gateway_id": target_gateway.id})
+
+        # Atualiza o gateway_type das mensagens do canal
+        messages = self.env["mail.message"].sudo().search(
+            [
+                ("model", "=", "discuss.channel"),
+                ("res_id", "=", channel.id),
+            ]
+        )
+        if messages:
+            messages.write({"gateway_type": target_gateway_type})
+
+        # Atualiza as notificações gateway do canal
+        notifications = self.env["mail.notification"].sudo().search(
+            [("gateway_channel_id", "=", channel.id)]
+        )
+        if notifications:
+            notifications.write({"gateway_type": target_gateway_type})
+
+        return True

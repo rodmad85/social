@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record
+        id="view_whatsapp_gateway_migration_wizard_form"
+        model="ir.ui.view"
+    >
+        <field name="name">whatsapp.gateway.migration.wizard.form</field>
+        <field name="model">whatsapp.gateway.migration.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Migração de Gateway WhatsApp">
+                <sheet>
+                    <div class="o_form_binary_form">
+                        <div class="alert alert-warning" role="alert">
+                            <h4>
+                                <i class="fa fa-exchange"/>
+                                A conversa está utilizando um gateway diferente do configurado.
+                            </h4>
+                            <p>
+                                Esta conversa está atualmente no gateway
+                                <strong><field name="current_gateway_type" readonly="1"/></strong>,
+                                mas o gateway configurado nas Definições do WhatsApp Central é
+                                <strong><field name="target_gateway_type" readonly="1"/></strong>.
+                            </p>
+                            <p>
+                                Deseja migrar esta conversa para o gateway configurado?
+                                Após confirmar, as mensagens desta conversa funcionarão pelo
+                                novo gateway.
+                            </p>
+                        </div>
+                        <group>
+                            <field name="channel_id" readonly="1"/>
+                            <field name="current_gateway_type" readonly="1"/>
+                            <field name="target_gateway_type" readonly="1"/>
+                        </group>
+                    </div>
+                    <footer>
+                        <button
+                            name="action_confirm_migration"
+                            string="Sim, migrar conversa"
+                            type="object"
+                            class="btn-primary"
+                            confirm="Tem certeza que deseja migrar esta conversa para o gateway configurado?"
+                        />
+                        <button
+                            name="action_cancel"
+                            string="Não, manter gateway atual"
+                            type="object"
+                            class="btn-secondary"
+                            special="cancel"
+                        />
+                    </footer>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <act_window
+        id="action_whatsapp_gateway_migration_wizard"
+        name="Migração de Gateway WhatsApp"
+        res_model="whatsapp.gateway.migration.wizard"
+        view_mode="form"
+        target="new"
+    />
+</odoo>

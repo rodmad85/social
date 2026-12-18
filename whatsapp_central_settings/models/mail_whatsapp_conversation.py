@@ -7,6 +7,26 @@ from odoo import models
 class MailWhatsappConversation(models.Model):
     _inherit = "mail.whatsapp.conversation"
 
+    def action_open_channel(self):
+        """Abre o canal de mensagens da conversa WhatsApp.
+
+        Antes de abrir, verifica se o gateway da conversa está diferente do
+        gateway configurado nas Definições do WhatsApp Central. Se houver
+        desalinhamento, abre o wizard de confirmação de migração em vez de
+        abrir diretamente o canal.
+        """
+        self.ensure_one()
+        if not self.channel_id:
+            return super().action_open_channel()
+
+        settings = self.env["res.config.settings"]
+        migration = settings.check_conversation_gateway_migration(
+            self.channel_id.id
+        )
+        if migration.get("need_migration"):
+            return migration["wizard_action"]
+        return super().action_open_channel()
+
     def action_auto_assign_by_phone(self):
         """Quando 'Mensagens não atribuídas' está configurado para
         'Atribuir diretamente a um usuário', atribui os canais não atribuídos
