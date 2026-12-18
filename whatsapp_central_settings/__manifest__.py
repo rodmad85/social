@@ -39,13 +39,15 @@ e permanecem acessíveis mesmo quando os módulos de chamada do WhatsApp
         "views/res_config_settings_views.xml",
         "views/res_partner_inherit_views.xml",
         "views/whatsapp_gateway_migration_wizard_view.xml",
-        "static/src/xml/message.xml",
     ],
     "assets": {
         "web.assets_backend": [
             "whatsapp_central_settings/static/src/core/common/composer.js",
             "whatsapp_central_settings/static/src/core/common/whatsapp_gateway_migration.js",
             "whatsapp_central_settings/static/src/core/common/message_gateway_ui.js",
+        ],
+        "web.assets_common": [
+            "whatsapp_central_settings/static/src/xml/message.xml",
         ],
     },
     "installable": True,
