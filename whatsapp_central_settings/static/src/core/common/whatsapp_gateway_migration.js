@@ -2,7 +2,7 @@
 
 import { patch } from "@web/core/utils/patch";
 import { Thread } from "@mail/core/common/thread";
-import { onMounted, onWillUpdateProps } from "@odoo/owl";
+import { onWillUpdateProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
 const WHATSAPP_GATEWAY_TYPES = ["whatsapp", "whatsapp_web"];
@@ -13,13 +13,6 @@ patch(Thread.prototype, {
 
         this.orm = useService("orm");
         this.action = useService("action");
-
-        onMounted(() => {
-            const thread = this.props.thread;
-            if (thread) {
-                this._checkWhatsAppGatewayMigration(thread);
-            }
-        });
 
         onWillUpdateProps((nextProps) => {
             const nextThread = nextProps.thread;
