@@ -43,6 +43,7 @@ e permanecem acessíveis mesmo quando os módulos de chamada do WhatsApp
     "assets": {
         "web.assets_backend": [
             "whatsapp_central_settings/static/src/core/common/composer.js",
+            "whatsapp_central_settings/static/src/core/common/whatsapp_gateway_migration.js",
         ],
         "web.assets_frontend": [],
     },
