@@ -316,11 +316,8 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         """Download media from WhatsApp Web service."""
         try:
             response = requests.post(
-                f"{gateway.whatsapp_web_service_url}/api/download-media",
-                headers={
-                    "Authorization": f"Bearer {gateway.whatsapp_web_service_token}",
-                    "Content-Type": "application/json",
-                },
+                f"{gateway._whatsapp_web_base_url()}/api/download-media",
+                headers=gateway._whatsapp_web_headers(),
                 json={"mediaKey": media_key, "mediaType": media_type},
                 timeout=30,
             )
@@ -345,13 +342,8 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                 media_id = self._upload_media(gateway, attachment)
                 if media_id:
                     response = requests.post(
-                        f"{gateway.whatsapp_web_service_url}/api/send-media",
-                        headers={
-                            "Authorization": (
-                                f"Bearer {gateway.whatsapp_web_service_token}"
-                            ),
-                            "Content-Type": "application/json",
-                        },
+                        f"{gateway._whatsapp_web_base_url()}/api/send-media",
+                        headers=gateway._whatsapp_web_headers(),
                         json=self._send_media_payload(
                             record.gateway_channel_id,
                             media_id,
@@ -367,13 +359,8 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             body = self._get_message_body(record)
             if body:
                 response = requests.post(
-                    f"{gateway.whatsapp_web_service_url}/api/send-message",
-                    headers={
-                        "Authorization": (
-                            f"Bearer {gateway.whatsapp_web_service_token}"
-                        ),
-                        "Content-Type": "application/json",
-                    },
+                    f"{gateway._whatsapp_web_base_url()}/api/send-message",
+                    headers=gateway._whatsapp_web_headers(),
                     json=self._send_payload(record.gateway_channel_id, body=body),
                     timeout=30,
                 )
@@ -432,11 +419,8 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         try:
             b64_content = base64.b64encode(attachment.raw).decode()
             response = requests.post(
-                f"{gateway.whatsapp_web_service_url}/api/upload-media",
-                headers={
-                    "Authorization": f"Bearer {gateway.whatsapp_web_service_token}",
-                    "Content-Type": "application/json",
-                },
+                f"{gateway._whatsapp_web_base_url()}/api/upload-media",
+                headers=gateway._whatsapp_web_headers(),
                 json={
                     "fileName": attachment.name,
                     "mimetype": attachment.mimetype,
@@ -467,10 +451,14 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         media_type=False,
         media_name=False,
     ):
-        whatsapp_template = self.env["mail.whatsapp.template"]
-        if self.env.context.get("whatsapp_template_id"):
-            whatsapp_template = self.env["mail.whatsapp.template"].browse(
-                self.env.context.get("whatsapp_template_id")
+        template_model = self.env.get("mail.whatsapp.template")
+        whatsapp_template = None
+        if template_model:
+            template_id = self.env.context.get("whatsapp_template_id")
+            whatsapp_template = (
+                template_model.browse(template_id)
+                if template_id
+                else template_model.browse()
             )
         if body:
             payload = {
@@ -573,34 +561,156 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             "gateway_token": str(author_id),
         }
 
-    def _get_qr_code(self, gateway):
-        """Get QR code from WhatsApp Web service."""
+    def _fetch_qr_code(self, gateway):
+        """Retrieve the QR code from the WhatsApp Web service.
+
+        Return a tuple ``(qr_code, error_message)`` where ``error_message`` is
+        a user-friendly explanation when the QR code cannot be retrieved.
+        """
+        gateway.ensure_one()
+        base_url = gateway._whatsapp_web_base_url()
+        if not base_url:
+            return None, gateway.env._(
+                "The WhatsApp Web Service URL is not configured. "
+                "Set it before requesting a QR code."
+            )
+        if not gateway.whatsapp_web_service_token:
+            return None, gateway.env._(
+                "The Service API Token is not configured. "
+                "Set it before requesting a QR code."
+            )
         try:
             response = requests.get(
-                f"{gateway.whatsapp_web_service_url}/api/qr",
-                headers={
-                    "Authorization": f"Bearer {gateway.whatsapp_web_service_token}",
-                },
+                f"{base_url}/api/qr",
+                headers=gateway._whatsapp_web_headers(),
                 timeout=10,
             )
+        except requests.exceptions.RequestException as exc:
+            _logger.error("Failed to reach WhatsApp Web service: %s", exc)
+            return None, gateway.env._(
+                "Could not reach the WhatsApp Web service at %(url)s. "
+                "Check that the service is running and that the URL is correct. "
+                "Details: %(error)s",
+                url=base_url,
+                error=exc,
+            )
+        if response.status_code == 404:
+            return None, gateway.env._(
+                "The WhatsApp Web service at %(url)s is running, but the QR code "
+                "is not available yet. Wait a few seconds and try again.",
+                url=base_url,
+            )
+        try:
             response.raise_for_status()
-            return response.json().get("qr")
-        except Exception as exc:
+        except requests.exceptions.HTTPError as exc:
             _logger.error("Failed to get QR code: %s", exc)
-            return None
+            return None, gateway.env._(
+                "The WhatsApp Web service at %(url)s returned an error "
+                "(HTTP %(status)s) while generating the QR code.",
+                url=base_url,
+                status=response.status_code,
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            _logger.error("Invalid QR code response from service: %s", exc)
+            return None, gateway.env._(
+                "The WhatsApp Web service returned an invalid response."
+            )
+        qr = payload.get("qr") if isinstance(payload, dict) else None
+        if not qr:
+            return None, gateway.env._(
+                "The WhatsApp Web service did not return a QR code. "
+                "Wait a few seconds and try again."
+            )
+        return qr, None
+
+    def _get_qr_code(self, gateway):
+        """Get QR code from WhatsApp Web service."""
+        qr, _error = self._fetch_qr_code(gateway)
+        return qr
+
+    def _fetch_connection_state(self, gateway):
+        """Retrieve the connection state from the WhatsApp Web service.
+
+        Return a tuple ``(state, error_message)``.
+        """
+        gateway.ensure_one()
+        base_url = gateway._whatsapp_web_base_url()
+        if not base_url:
+            return None, gateway.env._(
+                "The WhatsApp Web Service URL is not configured."
+            )
+        if not gateway.whatsapp_web_service_token:
+            return None, gateway.env._("The Service API Token is not configured.")
+        try:
+            response = requests.get(
+                f"{base_url}/api/state",
+                headers=gateway._whatsapp_web_headers(),
+                timeout=10,
+            )
+        except requests.exceptions.RequestException as exc:
+            _logger.error("Failed to reach WhatsApp Web service: %s", exc)
+            return None, gateway.env._(
+                "Could not reach the WhatsApp Web service at %(url)s. "
+                "Check that the service is running and that the URL is correct. "
+                "Details: %(error)s",
+                url=base_url,
+                error=exc,
+            )
+        try:
+            response.raise_for_status()
+        except requests.exceptions.HTTPError as exc:
+            _logger.error("Failed to get connection state: %s", exc)
+            return None, gateway.env._(
+                "The WhatsApp Web service at %(url)s returned an error "
+                "(HTTP %(status)s) while checking the connection.",
+                url=base_url,
+                status=response.status_code,
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            _logger.error("Invalid state response from service: %s", exc)
+            return None, gateway.env._(
+                "The WhatsApp Web service returned an invalid state response."
+            )
+        state = payload.get("state") if isinstance(payload, dict) else None
+        if not state:
+            return None, gateway.env._(
+                "The WhatsApp Web service did not report a connection state."
+            )
+        return state, None
 
     def _get_connection_state(self, gateway):
         """Get connection state from WhatsApp Web service."""
+        state, _error = self._fetch_connection_state(gateway)
+        return state or "unreachable"
+
+    def _fetch_service_info(self, gateway):
+        """Retrieve account information from the WhatsApp Web service.
+
+        Return a tuple ``(info, error_message)``.
+        """
+        gateway.ensure_one()
+        base_url = gateway._whatsapp_web_base_url()
+        if not base_url or not gateway.whatsapp_web_service_token:
+            return None, gateway.env._(
+                "The WhatsApp Web service is not properly configured."
+            )
         try:
             response = requests.get(
-                f"{gateway.whatsapp_web_service_url}/api/state",
-                headers={
-                    "Authorization": f"Bearer {gateway.whatsapp_web_service_token}",
-                },
+                f"{base_url}/api/info",
+                headers=gateway._whatsapp_web_headers(),
                 timeout=10,
             )
             response.raise_for_status()
-            return response.json().get("state")
+            payload = response.json()
         except Exception as exc:
-            _logger.error("Failed to get connection state: %s", exc)
-            return "disconnected"
+            _logger.warning("Failed to get WhatsApp Web service info: %s", exc)
+            return None, str(exc)
+        if not isinstance(payload, dict):
+            return None, gateway.env._(
+                "The WhatsApp Web service returned an invalid info response."
+            )
+        return payload, None

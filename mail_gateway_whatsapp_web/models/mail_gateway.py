@@ -1,6 +1,7 @@
 # Copyright 2026 Madooit
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 import logging
+import secrets
 
 import requests
 
@@ -59,6 +60,29 @@ class MailGateway(models.Model):
         for gateway in self:
             gateway.whatsapp_web_connected = bool(gateway.whatsapp_web_session_data)
 
+    def _whatsapp_web_base_url(self):
+        """Return the normalized base URL of the WhatsApp Web service."""
+        self.ensure_one()
+        return (self.whatsapp_web_service_url or "").strip().rstrip("/")
+
+    def _whatsapp_web_headers(self):
+        """Return the headers used to authenticate against the service."""
+        self.ensure_one()
+        return {
+            "Authorization": (
+                f"Bearer {(self.whatsapp_web_service_token or '').strip()}"
+            ),
+            "Content-Type": "application/json",
+        }
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Auto-generate the base gateway token hidden for WhatsApp Web."""
+        for vals in vals_list:
+            if vals.get("gateway_type") == "whatsapp_web" and not vals.get("token"):
+                vals["token"] = secrets.token_urlsafe(24)
+        return super().create(vals_list)
+
     def button_get_qr_code(self):
         """Get QR code from WhatsApp Web service."""
         self.ensure_one()
@@ -66,7 +90,7 @@ class MailGateway(models.Model):
             raise UserError(self.env._("This gateway is not a WhatsApp Web gateway."))
 
         service = self.env["mail.gateway.whatsapp.web"]
-        qr = service._get_qr_code(self)
+        qr, error = service._fetch_qr_code(self)
         if qr:
             return {
                 "type": "ir.actions.client",
@@ -90,7 +114,7 @@ class MailGateway(models.Model):
                 },
             }
         raise UserError(
-            self.env._("Failed to generate QR code. Check service connection.")
+            error or self.env._("Failed to generate QR code. Check service connection.")
         )
 
     def button_check_connection(self):
@@ -100,7 +124,43 @@ class MailGateway(models.Model):
             raise UserError(self.env._("This gateway is not a WhatsApp Web gateway."))
 
         service = self.env["mail.gateway.whatsapp.web"]
-        state = service._get_connection_state(self)
+        state, error = service._fetch_connection_state(self)
+        if error:
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": self.env._("WhatsApp Web Service Unavailable"),
+                    "type": "danger",
+                    "message": error,
+                    "sticky": True,
+                },
+            }
+
+        if state == "connected":
+            info, info_error = service._fetch_service_info(self)
+            if info:
+                self.write(
+                    {
+                        "whatsapp_web_phone_number": info.get(
+                            "phoneNumber", self.whatsapp_web_phone_number
+                        )
+                        or self.whatsapp_web_phone_number,
+                        "whatsapp_web_session_data": info.get(
+                            "sessionData", self.whatsapp_web_session_data
+                        )
+                        or self.whatsapp_web_session_data,
+                    }
+                )
+            elif info_error:
+                _logger.warning("Failed to get phone info: %s", info_error)
+        elif state in ("disconnected", "unauthenticated"):
+            self.write(
+                {
+                    "whatsapp_web_session_data": False,
+                    "whatsapp_web_phone_number": False,
+                }
+            )
 
         state_messages = {
             "connected": self.env._("Connected and ready"),
@@ -129,17 +189,17 @@ class MailGateway(models.Model):
         if self.gateway_type != "whatsapp_web":
             raise UserError(self.env._("This gateway is not a WhatsApp Web gateway."))
 
-        try:
-            response = requests.post(
-                f"{self.whatsapp_web_service_url}/api/logout",
-                headers={
-                    "Authorization": f"Bearer {self.whatsapp_web_service_token}",
-                },
-                timeout=10,
-            )
-            response.raise_for_status()
-        except Exception as exc:
-            _logger.warning("Failed to call logout on service: %s", exc)
+        base_url = self._whatsapp_web_base_url()
+        if base_url and self.whatsapp_web_service_token:
+            try:
+                response = requests.post(
+                    f"{base_url}/api/logout",
+                    headers=self._whatsapp_web_headers(),
+                    timeout=10,
+                )
+                response.raise_for_status()
+            except Exception as exc:
+                _logger.warning("Failed to call logout on service: %s", exc)
 
         self.write(
             {

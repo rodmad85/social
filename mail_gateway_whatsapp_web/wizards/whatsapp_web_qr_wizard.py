@@ -3,6 +3,7 @@
 import logging
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -51,9 +52,13 @@ class WhatsAppWebQRWizard(models.TransientModel):
     def action_refresh_qr(self):
         self.ensure_one()
         service = self.env["mail.gateway.whatsapp.web"]
-        qr = service._get_qr_code(self.gateway_id)
-        if qr:
-            self.write({"qr_code": qr, "state": "waiting"})
+        qr, error = service._fetch_qr_code(self.gateway_id)
+        if not qr:
+            raise UserError(
+                error
+                or self.env._("Failed to generate QR code. Check service connection.")
+            )
+        self.write({"qr_code": qr, "state": "waiting"})
         return {
             "type": "ir.actions.act_window",
             "res_model": "whatsapp.web.qr.wizard",
@@ -65,32 +70,30 @@ class WhatsAppWebQRWizard(models.TransientModel):
     def action_check_connection(self):
         self.ensure_one()
         service = self.env["mail.gateway.whatsapp.web"]
-        state = service._get_connection_state(self.gateway_id)
+        state, error = service._fetch_connection_state(self.gateway_id)
+        if error:
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": self.env._("WhatsApp Web Service Unavailable"),
+                    "type": "danger",
+                    "message": error,
+                    "sticky": True,
+                },
+            }
         if state == "connected":
-            self.write({"state": "connected"})
-            # Get phone number
-            try:
-                import requests
-
-                response = requests.get(
-                    f"{self.gateway_id.whatsapp_web_service_url}/api/info",
-                    headers={
-                        "Authorization": (
-                            f"Bearer {self.gateway_id.whatsapp_web_service_token}"
-                        ),
-                    },
-                    timeout=10,
-                )
-                response.raise_for_status()
-                info = response.json()
+            info, info_error = service._fetch_service_info(self.gateway_id)
+            if info:
                 self.gateway_id.write(
                     {
                         "whatsapp_web_phone_number": info.get("phoneNumber", ""),
                         "whatsapp_web_session_data": info.get("sessionData", ""),
                     }
                 )
-            except Exception as exc:
-                _logger.warning("Failed to get phone info: %s", exc)
+            elif info_error:
+                _logger.warning("Failed to get phone info: %s", info_error)
+            self.write({"state": "connected"})
             return {
                 "type": "ir.actions.client",
                 "tag": "display_notification",

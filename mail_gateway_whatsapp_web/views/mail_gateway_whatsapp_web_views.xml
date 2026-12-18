@@ -24,8 +24,13 @@
         <field name="model">mail.gateway</field>
         <field name="inherit_id" ref="mail_gateway.mail_gateway_tree_view" />
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='token']" position="after">
+            <xpath expr="//field[@name='name']" position="after">
                 <field name="gateway_type" />
+            </xpath>
+            <xpath expr="//field[@name='token']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='token']" position="after">
                 <field
                     name="whatsapp_web_connected"
                     invisible="gateway_type != 'whatsapp_web'"

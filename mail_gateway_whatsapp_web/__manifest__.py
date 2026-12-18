@@ -10,7 +10,7 @@
     "website": "https://github.com/OCA/social",
     "category": "Communications",
     "depends": ["mail_gateway", "phone_validation"],
-    "external_dependencies": {"python": ["requests"]},
+    "external_dependencies": {"python": ["qrcode", "requests"]},
     "data": [
         "security/security.xml",
         "security/ir.model.access.csv",

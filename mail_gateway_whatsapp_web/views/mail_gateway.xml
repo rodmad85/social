@@ -32,7 +32,50 @@
                     confirm="Are you sure you want to disconnect WhatsApp Web?"
                 />
             </xpath>
-            <field name="webhook_user_id" position="after">
+            <!-- Fields from the base gateway not used by WhatsApp Web -->
+            <xpath expr="//field[@name='token']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath
+                expr="//field[@name='integrated_webhook_state']"
+                position="attributes"
+            >
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='webhook_url']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='webhook_key']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='webhook_secret']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='webhook_user_id']" position="attributes">
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath
+                expr="//field[@name='has_new_channel_security']"
+                position="attributes"
+            >
+                <attribute name="invisible">gateway_type == 'whatsapp_web'</attribute>
+            </xpath>
+            <xpath expr="//button[@name='set_webhook']" position="attributes">
+                <attribute
+                    name="invisible"
+                >gateway_type == 'whatsapp_web' or not can_set_webhook or integrated_webhook_state</attribute>
+            </xpath>
+            <xpath expr="//button[@name='update_webhook']" position="attributes">
+                <attribute
+                    name="invisible"
+                >gateway_type == 'whatsapp_web' or not can_set_webhook or integrated_webhook_state != 'integrated'</attribute>
+            </xpath>
+            <xpath expr="//button[@name='remove_webhook']" position="attributes">
+                <attribute
+                    name="invisible"
+                >gateway_type == 'whatsapp_web' or not integrated_webhook_state</attribute>
+            </xpath>
+            <xpath expr="//field[@name='webhook_user_id']" position="after">
                 <field
                     name="whatsapp_web_service_url"
                     invisible="gateway_type != 'whatsapp_web'"
@@ -57,7 +100,7 @@
                     invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
                 />
                 <field name="whatsapp_web_connected" invisible="1" />
-            </field>
+            </xpath>
             <notebook position="inside">
                 <page
                     name="whatsapp_web"

@@ -2,6 +2,8 @@
 cairosvg
 lottie
 python-telegram-bot
+qrcode
+requests
 requests_oauthlib
 requests_toolbelt
 tweepy

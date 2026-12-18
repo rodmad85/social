@@ -1,11 +1,16 @@
 # Copyright 2026 Madooit
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
+from unittest.mock import Mock, patch
+
+import requests
+
+from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools import mute_logger
 
 
-@tagged("post_install", "-standard", "mail_gateway_whatsapp_web")
+@tagged("post_install", "-at_install", "mail_gateway_whatsapp_web")
 class TestMailGatewayWhatsAppWeb(TransactionCase):
     @classmethod
     def setUpClass(cls):
@@ -39,6 +44,89 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertEqual(self.gateway.gateway_type, "whatsapp_web")
         self.assertFalse(self.gateway.whatsapp_web_connected)
         self.assertFalse(self.gateway.whatsapp_web_phone_number)
+        # The base token is hidden in the view and auto-generated on create
+        self.assertTrue(self.gateway.token)
+
+    def test_base_url_normalization(self):
+        """Service URL is normalized before building endpoint URLs."""
+        self.gateway.write({"whatsapp_web_service_url": " http://localhost:3000/  "})
+        self.assertEqual(self.gateway._whatsapp_web_base_url(), "http://localhost:3000")
+        self.gateway.write({"whatsapp_web_service_token": " token "})
+        self.assertEqual(
+            self.gateway._whatsapp_web_headers()["Authorization"], "Bearer token"
+        )
+
+    @mute_logger(
+        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
+    )
+    def test_get_qr_code_unreachable_service(self):
+        """A clear error is raised when the service cannot be reached."""
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models."
+            "mail_gateway_whatsapp_web.requests.get",
+            side_effect=requests.exceptions.ConnectionError("Connection refused"),
+        ):
+            with self.assertRaisesRegex(UserError, "localhost:3000"):
+                self.gateway.button_get_qr_code()
+
+    def test_get_qr_code_success(self):
+        """The QR wizard is opened when the service returns a QR code."""
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"qr": "qr-data"}
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models."
+            "mail_gateway_whatsapp_web.requests.get",
+            return_value=response,
+        ) as mocked_get:
+            action = self.gateway.button_get_qr_code()
+        self.assertEqual(action["tag"], "display_notification")
+        self.assertEqual(
+            action["params"]["next"]["res_model"], "whatsapp.web.qr.wizard"
+        )
+        self.assertEqual(
+            action["params"]["next"]["context"]["default_qr_code"], "qr-data"
+        )
+        mocked_get.assert_called_once()
+        self.assertTrue(
+            mocked_get.call_args.args[0].endswith("/api/qr"),
+            mocked_get.call_args.args[0],
+        )
+
+    @mute_logger(
+        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
+    )
+    def test_check_connection_unreachable_service(self):
+        """Unreachable service is reported as a service error, not disconnected."""
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models."
+            "mail_gateway_whatsapp_web.requests.get",
+            side_effect=requests.exceptions.ConnectionError("Connection refused"),
+        ):
+            action = self.gateway.button_check_connection()
+        self.assertEqual(action["params"]["type"], "danger")
+        self.assertIn("localhost:3000", action["params"]["message"])
+
+    def test_check_connection_connected(self):
+        """Connected state stores phone number and session data."""
+        state_response = Mock()
+        state_response.status_code = 200
+        state_response.json.return_value = {"state": "connected"}
+        info_response = Mock()
+        info_response.status_code = 200
+        info_response.json.return_value = {
+            "phoneNumber": "5511999999999",
+            "sessionData": '{"connected": true}',
+        }
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models."
+            "mail_gateway_whatsapp_web.requests.get",
+            side_effect=[state_response, info_response],
+        ):
+            action = self.gateway.button_check_connection()
+        self.assertEqual(action["params"]["type"], "success")
+        self.assertEqual(self.gateway.whatsapp_web_phone_number, "5511999999999")
+        self.assertTrue(self.gateway.whatsapp_web_connected)
 
     def test_whatsapp_is_bsuid(self):
         """Test BSUID detection for WhatsApp Web format."""
@@ -153,7 +241,7 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertTrue(hasattr(self.Service, "_verify_update"))
 
 
-@tagged("post_install", "-standard", "mail_gateway_whatsapp_web", "external")
+@tagged("post_install", "-at_install", "mail_gateway_whatsapp_web", "external")
 class TestMailGatewayWhatsAppWebExternal(TransactionCase):
     """Tests that require external service (marked as external)."""
 
