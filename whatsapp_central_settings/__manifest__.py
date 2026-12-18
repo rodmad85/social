@@ -46,8 +46,10 @@ e permanecem acessíveis mesmo quando os módulos de chamada do WhatsApp
             "whatsapp_central_settings/static/src/core/common/whatsapp_gateway_migration.js",
             "whatsapp_central_settings/static/src/core/common/message_gateway_field.js",
             "whatsapp_central_settings/static/src/core/common/message_gateway_ui.js",
+            "whatsapp_central_settings/static/src/xml/message.xml",
         ],
-        "web.assets_common": [
+        "web.assets_frontend": [
+            "whatsapp_central_settings/static/src/core/common/message_gateway_ui.js",
             "whatsapp_central_settings/static/src/xml/message.xml",
         ],
     },
