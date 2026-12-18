@@ -23,6 +23,7 @@ patch(Message.prototype, {
     setup() {
         super.setup();
 
+        this.orm = useService("orm");
         this.notification = useService("notification");
         this.gatewayDropdown = useDropdownState();
         this.availableGateways = useState({});

@@ -3,12 +3,16 @@
 import { patch } from "@web/core/utils/patch";
 import { Thread } from "@mail/core/common/thread";
 import { onWillUpdateProps } from "@odoo/owl";
+import { useService } from "@web/core/utils/hooks";
 
 const WHATSAPP_GATEWAY_TYPES = ["whatsapp", "whatsapp_web"];
 
 patch(Thread.prototype, {
     setup() {
         super.setup();
+
+        this.orm = useService("orm");
+        this.action = useService("action");
 
         // Quando a thread (conversa) muda, verifica se precisa de migração de
         // gateway WhatsApp. Isso cobre conversas abertas diretamente no
@@ -83,7 +87,7 @@ patch(Thread.prototype, {
 
             if (migrationResult && migrationResult.need_migration) {
                 // Abre o wizard de confirmação de migração
-                await this.env.services.action.doAction(
+                await this.action.doAction(
                     migrationResult.wizard_action,
                     {}
                 );
