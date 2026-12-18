@@ -36,34 +36,7 @@
                             <span t-if="authorName and shouldDisplayAuthorName" class="o-mail-Message-author small" t-att-class="getAuthorAttClass()">
                                 <strong class="me-1" t-esc="authorName"/>
                                 <!-- Ícone de globo para mensagens via WhatsApp Web -->
-                                <i t-if="message.gateway_type === 'whatsapp_web'" t-attf-class="{{ currentGatewayIcon }} text-600 me-1 ms-1" role="img" t-att-aria-label="currentGatewayLabel"/>
-                                <!-- Combobox de seleção de gateway -->
-                                <t t-if="isWhatsappMessage and gatewayList.length">
-                                    <button
-                                        type="button"
-                                        class="btn border-0 px-1 py-0 rounded-0 text-600"
-                                        t-on-click.stop="toggleGatewayDropdown"
-                                        t-att-title="_t('Alterar gateway de envio')"
-                                    >
-                                        <i t-attf-class="{{ currentGatewayIcon }}"/>
-                                    </button>
-                                    <div
-                                        t-if="gatewayOpen.value"
-                                        class="dropdown-menu dropdown-menu-right p-2 border shadow-sm bg-white"
-                                    >
-                                        <t t-foreach="gatewayList" t-as="gw" t-key="gw.id">
-                                            <a
-                                                class="dropdown-item d-flex align-items-center px-2 py-1"
-                                                t-on-click.stop="() => changeMessageGateway(gw.gateway_type)"
-                                                t-att-class="{'fw-bold text-primary': selectedGatewayType === gw.gateway_type}"
-                                            >
-                                                <i t-attf-class="{{ GATEWAY_ICONS[gw.gateway_type] }} fa-fw me-2"/>
-                                                <span t-esc="GATEWAY_LABELS[gw.gateway_type]"/>
-                                                <i t-if="selectedGatewayType === gw.gateway_type" class="fa fa-check ms-auto text-success"/>
-                                            </a>
-                                        </t>
-                                    </div>
-                                </t>
+                                <i t-if="message.gateway_type === 'whatsapp_web'" class="fa fa-globe text-600 me-1 ms-1" role="img" t-att-aria-label="'WhatsApp Web'"/>
                             </span>
                             <t t-if="!isAlignedRight" t-call="mail.Message.notification"/>
                             <t t-if="isAlignedRight and message.is_note" t-call="mail.Message.actions"/>
