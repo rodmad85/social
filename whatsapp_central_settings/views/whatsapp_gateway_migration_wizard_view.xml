@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <act_window
+    <record
         id="action_whatsapp_gateway_migration_wizard"
-        name="Migração de Gateway WhatsApp"
-        res_model="whatsapp.gateway.migration.wizard"
-        view_mode="form"
-        target="new"
-    />
+        model="ir.actions.act_window"
+    >
+        <field name="name">Migração de Gateway WhatsApp</field>
+        <field name="res_model">whatsapp.gateway.migration.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
 
     <record
         id="view_whatsapp_gateway_migration_wizard_form"

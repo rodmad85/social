@@ -431,12 +431,16 @@ class ResConfigSettings(models.TransientModel):
         }
 
         if need_migration:
+            view = self.env.ref(
+                "whatsapp_central_settings.view_whatsapp_gateway_migration_wizard_form",
+                raise_if_not_found=False,
+            )
             result["wizard_action"] = {
                 "type": "ir.actions.act_window",
                 "name": _("Migração de Gateway WhatsApp"),
                 "res_model": "whatsapp.gateway.migration.wizard",
                 "view_mode": "form",
-                "views": [[False, "form"]],
+                "views": [[view.id, "form"]] if view else [[False, "form"]],
                 "target": "new",
                 "context": {
                     "default_channel_id": channel.id,
