@@ -69,6 +69,7 @@ class MailGateway(models.Model):
                     "next": {
                         "type": "ir.actions.act_window",
                         "res_model": "whatsapp.web.qr.wizard",
+                        "views": [[False, "form"]],
                         "view_mode": "form",
                         "target": "new",
                         "context": {

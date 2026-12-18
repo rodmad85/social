@@ -65,6 +65,7 @@ class WhatsAppWebQRWizard(models.TransientModel):
             "type": "ir.actions.act_window",
             "res_model": "whatsapp.web.qr.wizard",
             "res_id": self.id,
+            "views": [[False, "form"]],
             "view_mode": "form",
             "target": "new",
         }
@@ -128,6 +129,7 @@ class WhatsAppWebQRWizard(models.TransientModel):
             "type": "ir.actions.act_window",
             "res_model": "whatsapp.web.qr.wizard",
             "res_id": self.id,
+            "views": [[False, "form"]],
             "view_mode": "form",
             "target": "new",
         }

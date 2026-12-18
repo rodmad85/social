@@ -106,6 +106,7 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertEqual(
             action["params"]["next"]["res_model"], "whatsapp.web.qr.wizard"
         )
+        self.assertEqual(action["params"]["next"]["views"], [[False, "form"]])
         self.assertEqual(
             action["params"]["next"]["context"]["default_qr_code"], "qr-data"
         )
@@ -209,8 +210,9 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         with patch.object(
             type(self.Service), "_fetch_qr_code", return_value=("new-qr", None)
         ) as fetch_mock:
-            wizard.action_refresh_qr()
+            action = wizard.action_refresh_qr()
         fetch_mock.assert_called_once_with(wizard.gateway_id, refresh=True)
+        self.assertEqual(action["views"], [[False, "form"]])
         self.assertEqual(wizard.qr_code, "new-qr")
         self.assertEqual(wizard.state, "waiting")
 
