@@ -30,12 +30,14 @@
                                         class="oe_inline"
                                     />
                                     <div class="text-muted small mt-2">
-                                        <span t-if="wa_gateway_type == 'whatsapp'">
+                                        <span invisible="wa_gateway_type != 'whatsapp'">
                                             <strong
                                         >API Oficial (Meta Business):</strong> Requer conta Meta Business,
                                             número verificado e templates aprovados. Suporta chamadas de voz/vídeo.
                                         </span>
-                                        <span t-if="wa_gateway_type == 'whatsapp_web'">
+                                        <span
+                                            invisible="wa_gateway_type != 'whatsapp_web'"
+                                        >
                                             <strong
                                         >WhatsApp Web (QR Code):</strong> Conecta escaneando QR Code no celular.
                                             Não requer conta Meta. <strong
