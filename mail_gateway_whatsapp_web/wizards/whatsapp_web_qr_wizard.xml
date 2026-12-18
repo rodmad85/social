@@ -7,25 +7,27 @@
         <field name="model">whatsapp.web.qr.wizard</field>
         <field name="arch" type="xml">
             <form string="WhatsApp Web QR Code">
+                <field name="state" invisible="1" />
                 <div class="text-center" style="padding: 20px;">
                     <h3>Scan QR Code with WhatsApp</h3>
                     <p
                     >Open WhatsApp on your phone, go to Settings > Linked Devices > Link a Device</p>
                     <div class="mt-3 mb-3">
-                        <img
-                            t-attf-src="data:image/png;base64,{{ qr_code_image }}"
-                            alt="WhatsApp Web QR Code"
-                            style="max-width: 300px;"
+                        <field
+                            name="qr_code_image"
+                            widget="image"
+                            readonly="1"
+                            options="{'size': [300, 300]}"
                         />
                     </div>
                     <p class="text-muted small">
-                        <span t-if="state == 'waiting'">Waiting for scan...</span>
+                        <span invisible="state != 'waiting'">Waiting for scan...</span>
                         <span
-                            t-if="state == 'connected'"
+                            invisible="state != 'connected'"
                             class="text-success"
                         >Connected!</span>
                         <span
-                            t-if="state == 'expired'"
+                            invisible="state != 'expired'"
                             class="text-danger"
                         >QR Code expired</span>
                     </p>

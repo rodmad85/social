@@ -56,6 +56,7 @@
                     name="whatsapp_web_phone_number"
                     invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
                 />
+                <field name="whatsapp_web_connected" invisible="1" />
             </field>
             <notebook position="inside">
                 <page
@@ -99,17 +100,22 @@
                         <div>
                             <strong>Connection State:</strong>
                             <span
-                                t-if="whatsapp_web_connected"
+                                invisible="not whatsapp_web_connected"
                                 class="text-success ms-2"
                             >Connected</span>
                             <span
-                                t-if="not whatsapp_web_connected"
+                                invisible="whatsapp_web_connected"
                                 class="text-danger ms-2"
                             >Disconnected</span>
-                            <br />
-                            <span t-if="whatsapp_web_phone_number" class="ms-2">
-                                Phone: <strong t-out="whatsapp_web_phone_number" />
-                            </span>
+                        </div>
+                        <div invisible="not whatsapp_web_phone_number">
+                            <strong>Phone:</strong>
+                            <field
+                                name="whatsapp_web_phone_number"
+                                nolabel="1"
+                                readonly="1"
+                                class="ms-2"
+                            />
                         </div>
                     </div>
                 </page>

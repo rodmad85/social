@@ -29,7 +29,7 @@ class MailGateway(models.Model):
         groups="base.group_system",
     )
     whatsapp_web_webhook_secret = fields.Char(
-        string="Webhook Secret",
+        string="WhatsApp Webhook Secret",
         help="Secret used to sign webhook payloads",
         groups="base.group_system",
     )
