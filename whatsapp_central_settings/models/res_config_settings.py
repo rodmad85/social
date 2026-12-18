@@ -492,3 +492,48 @@ class ResConfigSettings(models.TransientModel):
             notifications.write({"gateway_type": target_gateway_type})
 
         return True
+
+    @api.model
+    def get_available_whatsapp_gateways(self):
+        """Retorna a lista de gateways WhatsApp disponíveis para o combobox."""
+        Gateway = self.env["mail.gateway"].sudo()
+        gateways = Gateway.search(
+            [("gateway_type", "in", ["whatsapp", "whatsapp_web"])]
+        )
+        return [
+            {
+                "id": g.id,
+                "name": g.name,
+                "gateway_type": g.gateway_type,
+                "is_active": g.is_active,
+            }
+            for g in gateways
+        ]
+
+    @api.model
+    def change_message_gateway(self, message_id, target_gateway_type):
+        """Altera o gateway_type de uma mensagem individual."""
+        message = self.env["mail.message"].browse(message_id)
+        if not message.exists():
+            return False
+
+        Gateway = self.env["mail.gateway"].sudo()
+        target_gateway = Gateway.search(
+            [
+                ("gateway_type", "=", target_gateway_type),
+                ("is_active", "=", True),
+            ],
+            limit=1,
+        )
+        if not target_gateway:
+            return False
+
+        message.sudo().write({"gateway_type": target_gateway_type})
+
+        # Também atualiza o gateway_id do canal se for uma mensagem de canal
+        if message.model == "discuss.channel" and message.res_id:
+            channel = self.env["discuss.channel"].browse(message.res_id)
+            if channel.exists():
+                channel.sudo().write({"gateway_id": target_gateway.id})
+
+        return True
