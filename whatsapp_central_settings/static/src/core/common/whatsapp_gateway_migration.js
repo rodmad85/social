@@ -11,6 +11,8 @@ patch(Thread.prototype, {
     setup() {
         super.setup();
 
+        console.log("[whatsapp_central_settings] Thread patch setup called");
+
         this.orm = useService("orm");
         this.action = useService("action");
 
@@ -20,6 +22,7 @@ patch(Thread.prototype, {
         onWillUpdateProps((nextProps) => {
             const nextThread = nextProps.thread;
             const currentThread = this.props.thread;
+            console.log("[whatsapp_central_settings] Thread onWillUpdateProps, nextThread:", nextThread?.id, "currentThread:", currentThread?.id);
             if (
                 nextThread &&
                 (!currentThread || nextThread.id !== currentThread.id)

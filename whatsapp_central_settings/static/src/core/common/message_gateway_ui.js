@@ -23,6 +23,8 @@ patch(Message.prototype, {
     setup() {
         super.setup();
 
+        console.log("[whatsapp_central_settings] Message patch setup called, gateway_type:", this.message.gateway_type);
+
         this.orm = useService("orm");
         this.notification = useService("notification");
         this.gatewayDropdown = useDropdownState();
@@ -30,6 +32,7 @@ patch(Message.prototype, {
         this.selectedGatewayType = this.message.gateway_type || "whatsapp";
 
         onWillStart(async () => {
+            console.log("[whatsapp_central_settings] Message onWillStart, loading gateways");
             await this._loadAvailableGateways();
         });
     },
