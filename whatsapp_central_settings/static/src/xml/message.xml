@@ -42,30 +42,27 @@
                                     <button
                                         type="button"
                                         class="btn border-0 px-1 py-0 rounded-0 text-600"
-                                        t-on-click.stop="openGatewayDropdown"
+                                        t-on-click.stop="toggleGatewayDropdown"
                                         t-att-title="_t('Alterar gateway de envio')"
                                     >
                                         <i t-attf-class="{{ currentGatewayIcon }}"/>
                                     </button>
-                                    <Dropdown
-                                        state="gatewayDropdown"
-                                        position="bottom-start"
-                                        menuClass="'d-flex flex-column py-0 o-mail-Message-gatewayMenu bg-100 border-secondary'"
+                                    <div
+                                        t-if="gatewayOpen.value"
+                                        class="dropdown-menu dropdown-menu-right p-2 border shadow-sm bg-white"
                                     >
-                                        <t t-set-slot="content">
-                                            <t t-foreach="gatewayList" t-as="gw" t-key="gw.id">
-                                                <DropdownItem
-                                                    class="px-2 py-1 d-flex align-items-center rounded-0"
-                                                    onSelected="() => changeMessageGateway(gw.gateway_type)"
-                                                    t-att-class="{'fw-bold text-primary': selectedGatewayType === gw.gateway_type}"
-                                                >
-                                                    <i t-attf-class="{{ GATEWAY_ICONS[gw.gateway_type] }} fa-fw me-2"/>
-                                                    <span t-esc="GATEWAY_LABELS[gw.gateway_type]"/>
-                                                    <i t-if="selectedGatewayType === gw.gateway_type" class="fa fa-check ms-auto text-success"/>
-                                                </DropdownItem>
-                                            </t>
+                                        <t t-foreach="gatewayList" t-as="gw" t-key="gw.id">
+                                            <a
+                                                class="dropdown-item d-flex align-items-center px-2 py-1"
+                                                t-on-click.stop="() => changeMessageGateway(gw.gateway_type)"
+                                                t-att-class="{'fw-bold text-primary': selectedGatewayType === gw.gateway_type}"
+                                            >
+                                                <i t-attf-class="{{ GATEWAY_ICONS[gw.gateway_type] }} fa-fw me-2"/>
+                                                <span t-esc="GATEWAY_LABELS[gw.gateway_type]"/>
+                                                <i t-if="selectedGatewayType === gw.gateway_type" class="fa fa-check ms-auto text-success"/>
+                                            </a>
                                         </t>
-                                    </Dropdown>
+                                    </div>
                                 </t>
                             </span>
                             <t t-if="!isAlignedRight" t-call="mail.Message.notification"/>
