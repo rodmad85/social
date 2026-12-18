@@ -24,7 +24,7 @@ patch(Message.prototype, {
 
         this.orm = useService("orm");
         this.notification = useService("notification");
-        this.availableGateways = useState({});
+        this.availableGateways = useState({ gateways: [] });
         this.selectedGatewayType = this.message.gateway_type || "whatsapp";
         this.gatewayOpen = useState(false);
 
