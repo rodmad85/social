@@ -5,48 +5,157 @@
 The module keeps one :class:`neonize.client.NewClient` instance per gateway in
 a background thread.  Sessions are persisted as SQLite files in the Odoo data
 directory so the linked device survives Odoo restarts.
+
+neonize embeds a Go runtime that does not survive ``fork()``.  Odoo's prefork
+server imports addon modules in the master process before forking its HTTP
+workers, therefore neonize is imported lazily, only inside the worker that
+really runs the clients.  Since the sessions live in memory, a single worker
+process owns the neonize clients at a time; the other workers forward their
+requests to that owner through a loopback HTTP socket.
 """
 
+import base64
+import fcntl
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from urllib import request as urlrequest
 
 import odoo
 from odoo import SUPERUSER_ID, api, tools
 
-try:
-    from neonize.client import NewClient
-    from neonize.events import (
-        ConnectedEv,
-        ConnectFailureEv,
-        DisconnectedEv,
-        LoggedOutEv,
-        MessageEv,
-    )
-    from neonize.utils.jid import build_jid
-except ImportError as exc:  # pragma: no cover - handled at runtime
-    NewClient = None
-    ConnectedEv = None
-    ConnectFailureEv = None
-    DisconnectedEv = None
-    LoggedOutEv = None
-    MessageEv = None
-    build_jid = None
-    _NEONIZE_IMPORT_ERROR = exc
-else:
-    _NEONIZE_IMPORT_ERROR = None
+NewClient = None
+ConnectedEv = None
+ConnectFailureEv = None
+DisconnectedEv = None
+LoggedOutEv = None
+MessageEv = None
+build_jid = None
+_NEONIZE_IMPORT_ERROR = None
+_neonize_load_lock = threading.Lock()
+
+
+def _load_neonize():
+    """Import neonize lazily, inside the worker process (never in the master)."""
+    global NewClient, ConnectedEv, ConnectFailureEv, DisconnectedEv
+    global LoggedOutEv, MessageEv, build_jid, _NEONIZE_IMPORT_ERROR
+
+    if (
+        NewClient is not None
+        and ConnectedEv is not None
+        and build_jid is not None
+    ):
+        return
+    with _neonize_load_lock:
+        if (
+            NewClient is not None
+            and ConnectedEv is not None
+            and build_jid is not None
+        ):
+            return
+        try:
+            from neonize.client import NewClient as _NewClient
+            from neonize.events import (
+                ConnectedEv as _ConnectedEv,
+                ConnectFailureEv as _ConnectFailureEv,
+                DisconnectedEv as _DisconnectedEv,
+                LoggedOutEv as _LoggedOutEv,
+                MessageEv as _MessageEv,
+            )
+            from neonize.utils.jid import build_jid as _build_jid
+        except ImportError as exc:
+            _NEONIZE_IMPORT_ERROR = exc
+            return
+        # Keep attributes replaced by tests (e.g. NewClient).
+        if NewClient is None:
+            NewClient = _NewClient
+        if ConnectedEv is None:
+            ConnectedEv = _ConnectedEv
+        if ConnectFailureEv is None:
+            ConnectFailureEv = _ConnectFailureEv
+        if DisconnectedEv is None:
+            DisconnectedEv = _DisconnectedEv
+        if LoggedOutEv is None:
+            LoggedOutEv = _LoggedOutEv
+        if MessageEv is None:
+            MessageEv = _MessageEv
+        build_jid = _build_jid
+        _NEONIZE_IMPORT_ERROR = None
+
 
 _logger = logging.getLogger(__name__)
 
 QR_TIMEOUT = 35
 CONNECT_TIMEOUT = 15
+RPC_TIMEOUT = 180
+_MANAGER_LOCK_FILENAME = "manager.lock"
+_MANAGER_INFO_FILENAME = "manager.json"
 
 
 class WhatsAppWebError(Exception):
     """Raised when a WhatsApp Web operation cannot be completed."""
+
+
+def _shared_sessions_dir():
+    data_dir = tools.config.get("data_dir") or os.path.expanduser(
+        "~/.local/share/Odoo"
+    )
+    path = os.path.join(data_dir, "whatsapp_web_sessions")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _response_id(response):
+    if not response:
+        return ""
+    value = getattr(response, "ID", None) or getattr(response, "id", None)
+    return str(value) if value else ""
+
+
+def _run_manager_method(manager, method, gateway, gateway_id, params):
+    """Execute a manager operation and return a JSON serialisable result."""
+    if method == "stop_session":
+        manager.stop_session(
+            gateway_id,
+            logout=bool(params.get("logout")),
+            delete_session=bool(params.get("delete_session")),
+        )
+        return None
+    if method == "fetch_qr_code":
+        qr, error = manager.fetch_qr_code(
+            gateway, refresh=bool(params.get("refresh"))
+        )
+        return [qr, error]
+    if method == "connection_state":
+        state, error = manager.connection_state(gateway)
+        return [state, error]
+    if method == "get_info":
+        return manager.get_info(gateway)
+    if method == "send_text":
+        response = manager.send_text(
+            gateway, params.get("token"), params.get("body")
+        )
+        return {"id": _response_id(response)}
+    if method == "send_media":
+        data = base64.b64decode(params.get("data") or "")
+        response = manager.send_media(
+            gateway,
+            params.get("token"),
+            data,
+            params.get("media_type"),
+            filename=params.get("filename"),
+            mimetype=params.get("mimetype"),
+            caption=params.get("caption"),
+        )
+        return {"id": _response_id(response)}
+    raise WhatsAppWebError(f"Unknown WhatsApp Web operation: {method}")
 
 
 def jid_to_token(jid):
@@ -64,6 +173,8 @@ def jid_to_token(jid):
 
 def token_to_jid(token):
     """Convert an Odoo channel token into a neonize JID."""
+    if build_jid is None:
+        _load_neonize()
     if build_jid is None:
         raise WhatsAppWebError(
             "The 'neonize' Python package is required for WhatsApp Web."
@@ -117,6 +228,7 @@ class WhatsAppWebManager:
 
     @staticmethod
     def _require_neonize():
+        _load_neonize()
         if NewClient is None:
             raise WhatsAppWebError(
                 "The 'neonize' Python package is required for WhatsApp Web. "
@@ -124,12 +236,7 @@ class WhatsAppWebManager:
             )
 
     def _sessions_dir(self):
-        data_dir = tools.config.get("data_dir") or os.path.expanduser(
-            "~/.local/share/Odoo"
-        )
-        path = os.path.join(data_dir, "whatsapp_web_sessions")
-        os.makedirs(path, exist_ok=True)
-        return path
+        return _shared_sessions_dir()
 
     def session_path(self, gateway_id):
         return os.path.join(self._sessions_dir(), f"gateway_{gateway_id}")
@@ -592,15 +699,314 @@ class WhatsAppWebManager:
             raise
 
 
+class _OwnerRPCServer(ThreadingHTTPServer):
+    """Loopback server exposing the owner manager to the other workers."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, manager, token):
+        super().__init__(("127.0.0.1", 0), _OwnerRPCHandler)
+        self.manager = manager
+        self.token = token
+
+    def dispatch(self, payload):
+        method = payload.get("method")
+        params = payload.get("params") or {}
+        gateway_id = payload.get("gateway_id")
+        dbname = payload.get("dbname")
+        if method == "stop_session":
+            return _run_manager_method(
+                self.manager, method, None, gateway_id, params
+            )
+        if not dbname:
+            raise WhatsAppWebError(
+                "Missing database name for the WhatsApp Web request."
+            )
+        registry = odoo.modules.registry.Registry(dbname)
+        with registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            gateway = env["mail.gateway"].sudo().browse(gateway_id)
+            if not gateway.exists():
+                raise WhatsAppWebError(
+                    "The WhatsApp Web gateway no longer exists."
+                )
+            return _run_manager_method(
+                self.manager, method, gateway, gateway_id, params
+            )
+
+
+class _OwnerRPCHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        _logger.debug("WhatsApp Web RPC: " + format, *args)
+
+    def _send_json(self, status, payload):
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        token = self.headers.get("X-WhatsApp-Token", "")
+        if not hmac.compare_digest(token, self.server.token):
+            self._send_json(403, {"ok": False, "error": "Forbidden"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            result = self.server.dispatch(payload)
+        except WhatsAppWebError as exc:
+            self._send_json(
+                200,
+                {
+                    "ok": False,
+                    "error": str(exc),
+                    "error_type": "WhatsAppWebError",
+                },
+            )
+            return
+        except Exception as exc:
+            _logger.exception("WhatsApp Web RPC operation failed")
+            self._send_json(
+                200,
+                {"ok": False, "error": str(exc), "error_type": "exception"},
+            )
+            return
+        self._send_json(200, {"ok": True, "result": result})
+
+
+class _OwnerUnavailable(Exception):
+    """The owner worker could not be reached (e.g. it was recycled)."""
+
+
+class WhatsAppWebManagerProxy:
+    """Route WhatsApp Web operations to the worker owning the neonize clients.
+
+    The first worker calling a WhatsApp Web operation takes an exclusive
+    ``flock`` on a file in the sessions directory, loads neonize and serves
+    requests on a random loopback port.  The other workers (and later calls in
+    the same worker) use that loopback endpoint.  If the owner worker dies,
+    the kernel releases the lock and the next caller takes over.
+    """
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._owner_manager = None
+        self._owner_server = None
+        self._lock_fd = None
+
+    def _lock_path(self):
+        return os.path.join(_shared_sessions_dir(), _MANAGER_LOCK_FILENAME)
+
+    def _info_path(self):
+        return os.path.join(_shared_sessions_dir(), _MANAGER_INFO_FILENAME)
+
+    def _read_owner_info(self):
+        try:
+            with open(self._info_path(), encoding="utf-8") as handle:
+                info = json.load(handle)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(info, dict) or not info.get("port") or not info.get(
+            "token"
+        ):
+            return None
+        return info
+
+    def _write_owner_info(self, port, token):
+        path = self._info_path()
+        tmp_path = f"{path}.{os.getpid()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "port": port, "token": token}, handle)
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, path)
+
+    def _become_owner(self):
+        """Try to acquire ownership; return the local manager on success."""
+        fd = os.open(self._lock_path(), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        try:
+            manager = WhatsAppWebManager()
+            token = secrets.token_urlsafe(32)
+            server = _OwnerRPCServer(manager, token)
+            thread = threading.Thread(
+                target=server.serve_forever,
+                name="whatsapp-web-rpc",
+                daemon=True,
+            )
+            thread.start()
+            self._write_owner_info(server.server_address[1], token)
+        except Exception:
+            os.close(fd)
+            raise
+        self._lock_fd = fd
+        self._owner_manager = manager
+        self._owner_server = server
+        _logger.info(
+            "Worker %s now owns the WhatsApp Web clients (loopback port %s)",
+            os.getpid(),
+            server.server_address[1],
+        )
+        return manager
+
+    def _resolve_target(self):
+        with self._lock:
+            if self._owner_manager is not None:
+                return "local", self._owner_manager
+            manager = self._become_owner()
+            if manager is not None:
+                return "local", manager
+        deadline = time.time() + 3
+        while True:
+            info = self._read_owner_info()
+            if info:
+                return "remote", info
+            if time.time() >= deadline:
+                return "wait", None
+            time.sleep(0.05)
+
+    @staticmethod
+    def _remote_call(info, payload, timeout):
+        request = urlrequest.Request(
+            f"http://127.0.0.1:{int(info['port'])}/rpc",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-WhatsApp-Token": info["token"],
+                "Connection": "close",
+            },
+            method="POST",
+        )
+        try:
+            with urlrequest.urlopen(request, timeout=timeout) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            raise _OwnerUnavailable(str(exc)) from exc
+        if not body.get("ok"):
+            message = body.get("error") or "WhatsApp Web operation failed"
+            if body.get("error_type") == "WhatsAppWebError":
+                raise WhatsAppWebError(message)
+            raise RuntimeError(message)
+        return body.get("result")
+
+    @staticmethod
+    def _wrap_result(method, result):
+        if method in ("fetch_qr_code", "connection_state"):
+            return tuple(result) if isinstance(result, (list, tuple)) else result
+        if method in ("send_text", "send_media"):
+            response_id = ""
+            if isinstance(result, dict):
+                response_id = result.get("id") or ""
+            return SimpleNamespace(ID=response_id, id=response_id)
+        return result
+
+    def _call(
+        self,
+        method,
+        gateway=None,
+        gateway_id=None,
+        dbname=None,
+        timeout=RPC_TIMEOUT,
+        **params,
+    ):
+        if gateway is not None:
+            gateway.ensure_one()
+            gateway_id = gateway.id
+            dbname = dbname or gateway.env.cr.dbname
+        payload = {
+            "method": method,
+            "gateway_id": gateway_id,
+            "dbname": dbname,
+            "params": params,
+        }
+        last_error = None
+        for _attempt in range(3):
+            kind, target = self._resolve_target()
+            if kind == "local":
+                result = _run_manager_method(
+                    target,
+                    method,
+                    None if method == "stop_session" else gateway,
+                    gateway_id,
+                    params,
+                )
+                return self._wrap_result(method, result)
+            if kind == "remote":
+                try:
+                    result = self._remote_call(target, payload, timeout)
+                except _OwnerUnavailable as exc:
+                    last_error = exc
+                    time.sleep(0.1)
+                    continue
+                return self._wrap_result(method, result)
+            time.sleep(0.1)
+        raise WhatsAppWebError(
+            "Could not reach the WhatsApp Web client service "
+            f"({last_error or 'no owner worker available'}). Please try again."
+        )
+
+    # -- public manager API ---------------------------------------------
+    def fetch_qr_code(self, gateway, refresh=False):
+        return self._call(
+            "fetch_qr_code", gateway=gateway, refresh=bool(refresh)
+        )
+
+    def connection_state(self, gateway):
+        return self._call("connection_state", gateway=gateway)
+
+    def get_info(self, gateway):
+        return self._call("get_info", gateway=gateway)
+
+    def send_text(self, gateway, token, body):
+        return self._call(
+            "send_text", gateway=gateway, token=token, body=body
+        )
+
+    def send_media(
+        self,
+        gateway,
+        token,
+        data,
+        media_type,
+        filename=None,
+        mimetype=None,
+        caption=None,
+    ):
+        return self._call(
+            "send_media",
+            gateway=gateway,
+            token=token,
+            data=base64.b64encode(bytes(data or b"")).decode("ascii"),
+            media_type=media_type,
+            filename=filename,
+            mimetype=mimetype,
+            caption=caption,
+        )
+
+    def stop_session(self, gateway_id, logout=False, delete_session=False):
+        return self._call(
+            "stop_session",
+            gateway_id=gateway_id,
+            logout=bool(logout),
+            delete_session=bool(delete_session),
+        )
+
+
 _manager = None
 _manager_lock = threading.Lock()
 
 
 def get_manager():
-    """Return the process-wide WhatsApp Web manager."""
+    """Return the process-wide WhatsApp Web manager proxy."""
     global _manager
     if _manager is None:
         with _manager_lock:
             if _manager is None:
-                _manager = WhatsAppWebManager()
+                _manager = WhatsAppWebManagerProxy()
     return _manager

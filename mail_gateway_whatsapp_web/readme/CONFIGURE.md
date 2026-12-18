@@ -40,8 +40,16 @@ Troubleshooting
 Multiple Workers
 ----------------
 
-The neonize client runs in a background thread inside the Odoo process. When
-running Odoo with multiple workers, keep in mind that each worker process has
-its own in-memory clients. Use the **Check Connection** button to ensure the
-session is active in the worker handling the request, or run a single worker
-for the WhatsApp Web gateway if you need a single persistent client.
+The neonize client runs in a background thread inside the Odoo process and the
+sessions are kept in memory. It is compatible with Odoo's prefork workers
+(`workers > 0`):
+
+* neonize is imported lazily, only inside the worker that runs the clients
+  (its Go runtime cannot be loaded before `os.fork()`).
+* The first worker handling a WhatsApp Web operation takes an exclusive lock
+  (`manager.lock` in the sessions directory) and becomes the owner of all
+  neonize clients, serving the other workers through a loopback HTTP socket
+  registered in `manager.json`.
+* If the owner worker is recycled (memory/request limits), the next WhatsApp
+  Web operation elects a new owner, which reconnects from the persisted
+  session files.
