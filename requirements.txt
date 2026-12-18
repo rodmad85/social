@@ -1,9 +1,9 @@
 # generated from manifests external_dependencies
 cairosvg
 lottie
+neonize
 python-telegram-bot
 qrcode
-requests
 requests_oauthlib
 requests_toolbelt
 tweepy

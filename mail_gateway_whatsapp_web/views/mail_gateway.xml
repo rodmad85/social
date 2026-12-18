@@ -77,34 +77,6 @@
             </xpath>
             <xpath expr="//field[@name='webhook_user_id']" position="after">
                 <field
-                    name="whatsapp_web_service_url"
-                    invisible="gateway_type != 'whatsapp_web'"
-                    placeholder="http://localhost:3000"
-                />
-                <label
-                    for="whatsapp_web_service_token"
-                    invisible="gateway_type != 'whatsapp_web'"
-                />
-                <div class="o_row" invisible="gateway_type != 'whatsapp_web'">
-                    <field name="whatsapp_web_service_token" nolabel="1" />
-                    <button
-                        name="action_generate_whatsapp_web_service_token"
-                        type="object"
-                        class="btn-secondary"
-                        icon="fa-refresh"
-                        title="Generate Token"
-                    />
-                </div>
-                <field
-                    name="whatsapp_web_verify_token"
-                    invisible="gateway_type != 'whatsapp_web'"
-                />
-                <field
-                    name="whatsapp_web_webhook_secret"
-                    invisible="gateway_type != 'whatsapp_web'"
-                    widget="password"
-                />
-                <field
                     name="whatsapp_web_phone_number"
                     invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
                 />
@@ -119,35 +91,27 @@
                     <div class="p-3">
                         <h4>First Steps</h4>
                         <ol>
-                            <li>Set up the <b
-                            >WhatsApp Web Service</b> (Node.js service using whatsapp-web.js).
-                                See <a
-                                href="https://github.com/pedroslopez/whatsapp-web.js"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >whatsapp-web.js documentation</a>.</li>
-                            <li>Configure the <b
-                            >Service URL</b> (e.g., http://localhost:3000) where the Node.js service runs.</li>
-                            <li>Set a <b
-                            >Service API Token</b> to secure communication between Odoo and the service.</li>
-                            <li>Set a <b>Webhook Verify Token</b> and <b
-                            >Webhook Secret</b> for webhook validation.</li>
-                            <li>Save this record.</li>
+                            <li>Save this gateway record.</li>
                             <li>Click <b
-                            >Get QR Code</b> and scan it with your WhatsApp mobile app (Settings > Linked Devices > Link a Device).</li>
+                            >Get QR Code</b> to start the direct WhatsApp Web client
+                                (Python <code>neonize</code>).</li>
+                            <li>Open WhatsApp on your mobile phone and scan the QR
+                                code (<b
+                            >Settings &gt; Linked Devices &gt; Link a Device</b>).</li>
                             <li>Once connected, the <b
-                            >Phone Number</b> will appear and you can send/receive messages.</li>
+                            >Phone Number</b> appears and messages are sent and
+                                received directly by Odoo.</li>
+                            <li>The session is persisted locally in the Odoo data
+                                directory, so you only need to scan the QR code again if
+                                you disconnect or log out from your phone.</li>
                         </ol>
-                        <h4>Service Configuration Example</h4>
-                        <pre
-                            style="background: #f5f5f5; padding: 10px; border-radius: 4px;"
-                        >
-{ "serviceUrl": "http://localhost:3000",
-  "serviceToken": "your-secure-token",
-  "verifyToken": "your-verify-token",
-  "webhookSecret": "your-webhook-secret",
-  "webhookUrl": "https://your-odoo.com/mail/gateway/webhook/whatsapp_web/&lt;gateway_id&gt;" }
-                        </pre>
+                        <div class="alert alert-info" role="alert">
+                            <strong>Note:</strong> Media processing (stickers, voice
+                            notes, video thumbnails) requires
+                            <code>ffmpeg</code> and <code>ffprobe</code> installed on
+                            the Odoo server. Plain text and simple images work without
+                            them.
+                        </div>
                         <h4>Status</h4>
                         <div>
                             <strong>Connection State:</strong>
@@ -159,15 +123,6 @@
                                 invisible="whatsapp_web_connected"
                                 class="text-danger ms-2"
                             >Disconnected</span>
-                        </div>
-                        <div invisible="not whatsapp_web_phone_number">
-                            <strong>Phone:</strong>
-                            <field
-                                name="whatsapp_web_phone_number"
-                                nolabel="1"
-                                readonly="1"
-                                class="ms-2"
-                            />
                         </div>
                     </div>
                 </page>

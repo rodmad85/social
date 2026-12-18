@@ -51,12 +51,14 @@ class WhatsAppWebQRWizard(models.TransientModel):
 
     def action_refresh_qr(self):
         self.ensure_one()
-        service = self.env["mail.gateway.whatsapp.web"]
-        qr, error = service._fetch_qr_code(self.gateway_id)
+        service = self.env["mail.gateway.whatsapp_web"]
+        qr, error = service._fetch_qr_code(self.gateway_id, refresh=True)
         if not qr:
             raise UserError(
                 error
-                or self.env._("Failed to generate QR code. Check service connection.")
+                or self.env._(
+                    "Failed to generate QR code. Check the WhatsApp Web connection."
+                )
             )
         self.write({"qr_code": qr, "state": "waiting"})
         return {
@@ -69,14 +71,14 @@ class WhatsAppWebQRWizard(models.TransientModel):
 
     def action_check_connection(self):
         self.ensure_one()
-        service = self.env["mail.gateway.whatsapp.web"]
+        service = self.env["mail.gateway.whatsapp_web"]
         state, error = service._fetch_connection_state(self.gateway_id)
         if error:
             return {
                 "type": "ir.actions.client",
                 "tag": "display_notification",
                 "params": {
-                    "title": self.env._("WhatsApp Web Service Unavailable"),
+                    "title": self.env._("WhatsApp Web Connection Error"),
                     "type": "danger",
                     "message": error,
                     "sticky": True,
@@ -87,8 +89,10 @@ class WhatsAppWebQRWizard(models.TransientModel):
             if info:
                 self.gateway_id.write(
                     {
-                        "whatsapp_web_phone_number": info.get("phoneNumber", ""),
-                        "whatsapp_web_session_data": info.get("sessionData", ""),
+                        "whatsapp_web_phone_number": info.get("phoneNumber", "")
+                        or self.gateway_id.whatsapp_web_phone_number,
+                        "whatsapp_web_session_data": info.get("sessionData", "")
+                        or self.gateway_id.whatsapp_web_session_data,
                     }
                 )
             elif info_error:
@@ -104,6 +108,12 @@ class WhatsAppWebQRWizard(models.TransientModel):
                 },
             }
         elif state == "unauthenticated":
+            self.gateway_id.write(
+                {
+                    "whatsapp_web_session_data": False,
+                    "whatsapp_web_phone_number": False,
+                }
+            )
             self.write({"state": "expired"})
             return {
                 "type": "ir.actions.client",

@@ -28,12 +28,12 @@ Planned Features
 Known Limitations
 -----------------
 
-* Requires separate Node.js service (not pure Python)
-* Session tied to single browser instance (WhatsApp Web limitation)
+* Session tied to single client instance (WhatsApp Web limitation)
 * No official Meta support - use at own risk
-* Media download requires message tracking implementation
+* Media processing requires FFmpeg (`ffmpeg`/`ffprobe`) on the Odoo server
 * Group chats not fully supported yet
 * QR code must be scanned manually (no headless login)
+* Multi-worker deployments can start separate clients per process
 
 Contributing
 ------------

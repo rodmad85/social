@@ -1,22 +1,21 @@
 # Copyright 2026 Madooit
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
-import base64
-import hashlib
-import hmac
 import logging
+import mimetypes
 import re
+import time
 import traceback
 from datetime import datetime
 from io import StringIO
 
-import requests
 from markupsafe import Markup
 
 from odoo import api, models
-from odoo.http import request
 from odoo.tools import html2plaintext, plaintext2html
 
 from odoo.addons.base.models.ir_mail_server import MailDeliveryException
+
+from .whatsapp_web_manager import WhatsAppWebError, get_manager, jid_to_token
 
 _logger = logging.getLogger(__name__)
 
@@ -34,41 +33,260 @@ HTML_TAGS = {
 MARKED_TEXT = r"(?<!\w){0}(\S(?:.*?\S)?){0}(?!\w)"
 HTML_TAG = re.compile(r"(<a\b[^>]*>.*?</a>|<[^>]+>)", re.DOTALL)
 
+MIMETYPE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "video/mp4": ".mp4",
+    "audio/ogg": ".ogg",
+    "audio/mpeg": ".mp3",
+    "audio/mp4": ".m4a",
+    "application/pdf": ".pdf",
+}
+
+NEONIZE_MEDIA_FIELDS = {
+    "imageMessage": "image",
+    "videoMessage": "video",
+    "audioMessage": "audio",
+    "documentMessage": "document",
+    "stickerMessage": "sticker",
+}
+
+NEONIZE_WRAPPER_FIELDS = (
+    "ephemeralMessage",
+    "viewOnceMessage",
+    "viewOnceMessageV2",
+    "viewOnceMessageV2Extension",
+    "documentWithCaptionMessage",
+    "editedMessage",
+)
+
 
 class MailGatewayWhatsappWebService(models.AbstractModel):
     _inherit = "mail.gateway.abstract"
-    _name = "mail.gateway.whatsapp.web"
+    _name = "mail.gateway.whatsapp_web"
     _description = "WhatsApp Web Gateway services"
 
-    def _receive_get_update(self, bot_data, req, **kwargs):
-        """Handle webhook verification from WhatsApp Web service."""
-        gateway = self.env["mail.gateway"].sudo().browse(bot_data["id"])
-        if kwargs.get("verify_token") != gateway.whatsapp_web_verify_token:
-            return None
-        gateway.integrated_webhook_state = "integrated"
-        response = request.make_response(kwargs.get("challenge"))
-        response.status_code = 200
-        return response
+    # ------------------------------------------------------------------
+    # Incoming neonize events
+    # ------------------------------------------------------------------
+    @api.model
+    def _normalize_timestamp(self, value):
+        """Normalize a neonize timestamp to Unix seconds."""
+        try:
+            timestamp = int(value or 0)
+        except (TypeError, ValueError):
+            timestamp = 0
+        if timestamp <= 0:
+            return int(time.time())
+        if timestamp > 10**17:
+            timestamp //= 10**9
+        elif timestamp > 10**14:
+            timestamp //= 10**6
+        elif timestamp > 10**11:
+            timestamp //= 10**3
+        return timestamp
 
-    def _set_webhook(self, gateway):
-        """Set webhook URL in the WhatsApp Web service."""
-        gateway.integrated_webhook_state = "pending"
+    @api.model
+    def _unwrap_neonize_message(self, message):
+        """Unwrap ephemeral/view-once wrappers around a WhatsApp message."""
+        for _i in range(5):
+            unwrapped = False
+            for field_name in NEONIZE_WRAPPER_FIELDS:
+                if message.HasField(field_name):
+                    wrapper = getattr(message, field_name)
+                    if hasattr(wrapper, "message") and wrapper.HasField("message"):
+                        message = wrapper.message
+                        unwrapped = True
+                        break
+            if not unwrapped:
+                break
+        return message
 
-    def _verify_update(self, bot_data, kwargs):
-        """Verify webhook signature from WhatsApp Web service."""
-        signature = request.httprequest.headers.get("x-whatsapp-signature")
-        if not signature:
-            return False
-        webhook_secret = bot_data.get("webhook_secret", "").encode()
-        if not webhook_secret:
-            return False
-        hex_dig = hmac.new(
-            webhook_secret,
-            request.httprequest.data,
-            hashlib.sha256,
-        ).hexdigest()
-        return f"sha256={hex_dig}" == signature
+    @api.model
+    def _neonize_media_filename(self, info, media_field, media_type, mimetype):
+        filename = getattr(media_field, "fileName", "") or getattr(
+            media_field, "title", ""
+        )
+        if filename:
+            return filename
+        extension = MIMETYPE_EXTENSIONS.get(mimetype)
+        if not extension and mimetype:
+            guessed = mimetypes.guess_extension(mimetype) or ""
+            if guessed == ".jpe":
+                guessed = ".jpg"
+            extension = guessed
+        if not extension:
+            extension = f".{media_type}"
+        identifier = getattr(info, "ID", "") or "media"
+        return f"{identifier}{extension}"
 
+    @api.model
+    def _extract_neonize_payload(self, raw_message, info, client=None):
+        """Convert a neonize protobuf Message into an update dict."""
+        message = self._unwrap_neonize_message(raw_message)
+        payload = {"type": "text", "body": ""}
+        field_names = {field.name for field, _value in message.ListFields()}
+        context_info = None
+
+        if "conversation" in field_names or message.conversation:
+            payload["body"] = message.conversation
+        elif "extendedTextMessage" in field_names:
+            extended = message.extendedTextMessage
+            payload["body"] = extended.text
+            context_info = extended.contextInfo
+        else:
+            media_type = None
+            for proto_field, kind in NEONIZE_MEDIA_FIELDS.items():
+                if proto_field in field_names:
+                    media_field = getattr(message, proto_field)
+                    media_type = kind
+                    context_info = media_field.contextInfo
+                    caption = getattr(media_field, "caption", "") or ""
+                    mimetype = getattr(media_field, "mimetype", "") or ""
+                    media_bytes = None
+                    if client is not None:
+                        try:
+                            media_bytes = client.download_any(raw_message)
+                        except Exception as exc:
+                            _logger.warning(
+                                "Could not download WhatsApp media for %s: %s",
+                                getattr(info, "ID", ""),
+                                exc,
+                            )
+                            if raw_message is not message:
+                                try:
+                                    media_bytes = client.download_any(message)
+                                except Exception:
+                                    media_bytes = None
+                    payload = {
+                        "type": media_type,
+                        "body": "",
+                        "caption": caption,
+                        "mimetype": mimetype,
+                        "fileName": self._neonize_media_filename(
+                            info, media_field, media_type, mimetype
+                        ),
+                        "media_bytes": media_bytes,
+                    }
+                    break
+
+            if media_type is None:
+                if "locationMessage" in field_names:
+                    location = message.locationMessage
+                    payload = {
+                        "type": "location",
+                        "body": "",
+                        "location": {
+                            "latitude": location.degreesLatitude,
+                            "longitude": location.degreesLongitude,
+                        },
+                    }
+                elif "contactMessage" in field_names:
+                    contact = message.contactMessage
+                    context_info = contact.contextInfo
+                    payload = {
+                        "type": "contacts",
+                        "body": "",
+                        "contacts": [
+                            {
+                                "name": {
+                                    "formatted_name": contact.displayName or "Contact"
+                                }
+                            }
+                        ],
+                    }
+                elif "contactsArrayMessage" in field_names:
+                    contacts_array = message.contactsArrayMessage
+                    context_info = contacts_array.contextInfo
+                    payload = {
+                        "type": "contacts",
+                        "body": "",
+                        "contacts": [
+                            {
+                                "name": {
+                                    "formatted_name": contact.displayName or "Contact"
+                                }
+                            }
+                            for contact in contacts_array.contacts
+                        ],
+                    }
+                else:
+                    body = ""
+                    try:
+                        from neonize.utils import extract_text
+
+                        body = extract_text(message)
+                    except Exception:
+                        body = ""
+                    payload = {"type": "text", "body": body or ""}
+
+        if context_info is not None and getattr(context_info, "stanzaID", ""):
+            payload["quotedMsg"] = {"id": context_info.stanzaID}
+        return payload
+
+    @api.model
+    def _receive_neonize_message(self, gateway, event, client=None):
+        """Receive a live message from the neonize client and post it."""
+        gateway.ensure_one()
+        info = getattr(event, "Info", None)
+        raw_message = getattr(event, "Message", None)
+        if info is None or raw_message is None:
+            return
+        source = info.MessageSource
+        if source.IsFromMe:
+            return
+        sender_jid = source.Sender
+        if not getattr(sender_jid, "User", ""):
+            sender_jid = source.SenderAlt
+        sender_token = jid_to_token(sender_jid)
+        if not sender_token:
+            _logger.warning(
+                "Ignoring WhatsApp Web message %s without sender",
+                getattr(info, "ID", ""),
+            )
+            return
+        chat_token = jid_to_token(source.Chat)
+        channel_token = chat_token if source.IsGroup and chat_token else sender_token
+        payload = self._extract_neonize_payload(raw_message, info, client=client)
+        pushname = getattr(info, "Pushname", "") or ""
+        message = {
+            "id": getattr(info, "ID", "") or "",
+            "from": sender_token,
+            "to": chat_token or sender_token,
+            "timestamp": self._normalize_timestamp(getattr(info, "Timestamp", 0)),
+            "fromMe": bool(source.IsFromMe),
+            "type": payload.get("type", "text"),
+            "body": payload.get("body", ""),
+        }
+        for key in (
+            "caption",
+            "mimetype",
+            "fileName",
+            "media_bytes",
+            "location",
+            "contacts",
+            "quotedMsg",
+        ):
+            if payload.get(key) is not None:
+                message[key] = payload[key]
+        update = {
+            "messages": [message],
+            "contacts": [
+                {
+                    "wa_id": sender_token,
+                    "profile": {"name": pushname or sender_token},
+                }
+            ],
+        }
+        chat = self._get_channel(gateway, channel_token, update, force_create=True)
+        if not chat:
+            return
+        self._process_update(chat, message, update)
+
+    # ------------------------------------------------------------------
+    # Helpers used by incoming updates
+    # ------------------------------------------------------------------
     @api.model
     def _whatsapp_is_bsuid(self, identifier):
         """Return whether identifier is a WhatsApp Web user ID (contains @)."""
@@ -107,7 +325,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         return partner
 
     def _whatsapp_get_contact(self, identifier, update):
-        """Return the matching contact entry from a webhook value."""
+        """Return the matching contact entry from an update payload."""
         for contact in update.get("contacts", []):
             contact_id = contact.get("wa_id") or contact.get("id")
             if contact_id == identifier:
@@ -136,13 +354,11 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         return result
 
     def _receive_update(self, gateway, update):
-        """Process incoming updates from WhatsApp Web service."""
+        """Process an incoming WhatsApp update dictionary."""
         if not update:
             return
-        messages = update.get("messages", [])
-        for message in messages:
+        for message in update.get("messages", []):
             if message.get("fromMe"):
-                # Skip our own messages
                 continue
             token = self._whatsapp_get_sender(message)
             if not token:
@@ -156,7 +372,6 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                 continue
             self._process_update(chat, message, update)
 
-        # Handle status updates (delivered, read, etc.)
         for status in update.get("statuses", []):
             recipient_id = self._whatsapp_get_recipient(status)
             if not recipient_id:
@@ -219,23 +434,22 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         if message.get("type") in ("chat", "text") and message.get("body"):
             body = message.get("body")
 
-        # Handle media messages
-        media_types = ["image", "video", "audio", "document", "sticker"]
-        for key in media_types:
-            if message.get("type") == key and message.get("mediaKey"):
-                media_data = self._download_media(
-                    chat.gateway_id,
-                    message.get("mediaKey"),
-                    message.get("mediaType", key),
-                )
-                if media_data:
-                    filename = message.get("fileName", f"{message['id']}.{key}")
-                    attachment_info = {}
-                    if key == "audio" or message.get("mediaType") == "audio":
-                        attachment_info["voice"] = True
-                    if message.get("caption"):
-                        body += message.get("caption", "")
-                    attachments.append((filename, media_data, attachment_info))
+        # Handle media messages downloaded by neonize.
+        for key in ("image", "video", "audio", "document", "sticker"):
+            if message.get("type") != key:
+                continue
+            media_data = message.get("media_bytes")
+            if not media_data:
+                continue
+            filename = message.get("fileName") or (
+                f"{message.get('id', 'media')}.{key}"
+            )
+            attachment_info = {}
+            if key == "audio" or message.get("mediaType") == "audio":
+                attachment_info["voice"] = True
+            if message.get("caption"):
+                body += message.get("caption", "")
+            attachments.append((filename, media_data, attachment_info))
 
         body = self._whatsapp_to_html(body) if body else Markup()
 
@@ -255,18 +469,23 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
 
         if len(body) > 0 or attachments:
             author = self._get_author(chat.gateway_id, value)
-            if author._name == "mail.guest":
+            if author and author._name == "mail.guest":
                 chat = chat.with_user(self.env.ref("base.public_user").id).with_context(
                     guest=author
                 )
-            new_message = chat.sudo().message_post(
-                body=body,
-                author_id=author and author._name == "res.partner" and author.id,
-                gateway_type="whatsapp_web",
-                date=datetime.fromtimestamp(int(message.get("timestamp", 0))),
-                subtype_xmlid="mail.mt_comment",
-                message_type="comment",
-                attachments=attachments,
+            timestamp = self._normalize_timestamp(message.get("timestamp", 0))
+            new_message = (
+                chat.sudo()
+                .with_context(no_gateway_notification=True)
+                .message_post(
+                    body=body,
+                    author_id=author and author._name == "res.partner" and author.id,
+                    gateway_type="whatsapp_web",
+                    date=datetime.fromtimestamp(timestamp),
+                    subtype_xmlid="mail.mt_comment",
+                    message_type="comment",
+                    attachments=attachments,
+                )
             )
             self._post_process_message(new_message, chat)
 
@@ -296,9 +515,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                                 and author._name == "res.partner"
                                 and author.id,
                                 gateway_type="whatsapp_web",
-                                date=datetime.fromtimestamp(
-                                    int(message.get("timestamp", 0))
-                                ),
+                                date=datetime.fromtimestamp(timestamp),
                                 subtype_xmlid="mail.mt_comment",
                                 message_type="comment",
                                 attachments=attachments,
@@ -312,20 +529,15 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                             {"gateway_thread_data": gateway_thread_data},
                         )
 
-    def _download_media(self, gateway, media_key, media_type):
-        """Download media from WhatsApp Web service."""
-        try:
-            response = requests.post(
-                f"{gateway._whatsapp_web_base_url()}/api/download-media",
-                headers=gateway._whatsapp_web_headers(),
-                json={"mediaKey": media_key, "mediaType": media_type},
-                timeout=30,
-            )
-            response.raise_for_status()
-            return response.content
-        except Exception as exc:
-            _logger.error("Failed to download media: %s", exc)
-            return None
+    # ------------------------------------------------------------------
+    # Outgoing messages
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _send_response_message_id(response):
+        if not response:
+            return ""
+        message_id = getattr(response, "ID", None) or getattr(response, "id", None)
+        return str(message_id) if message_id else ""
 
     def _send(
         self,
@@ -335,37 +547,30 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         raise_exception=False,
         parse_mode=False,
     ):
-        message = False
+        message_id = False
+        manager = get_manager()
+        channel = record.gateway_channel_id
+        token = channel.gateway_channel_token
         try:
             # Send attachments first
             for attachment in record.mail_message_id.attachment_ids:
-                media_id = self._upload_media(gateway, attachment)
-                if media_id:
-                    response = requests.post(
-                        f"{gateway._whatsapp_web_base_url()}/api/send-media",
-                        headers=gateway._whatsapp_web_headers(),
-                        json=self._send_media_payload(
-                            record.gateway_channel_id,
-                            media_id,
-                            self._get_media_type(attachment.mimetype),
-                            attachment.name,
-                        ),
-                        timeout=30,
-                    )
-                    response.raise_for_status()
-                    message = response.json()
+                response = manager.send_media(
+                    gateway,
+                    token,
+                    attachment.raw,
+                    self._get_media_type(attachment.mimetype or ""),
+                    filename=attachment.name,
+                    mimetype=attachment.mimetype,
+                )
+                message_id = self._send_response_message_id(response) or message_id
 
             # Send text message
             body = self._get_message_body(record)
             if body:
-                response = requests.post(
-                    f"{gateway._whatsapp_web_base_url()}/api/send-message",
-                    headers=gateway._whatsapp_web_headers(),
-                    json=self._send_payload(record.gateway_channel_id, body=body),
-                    timeout=30,
-                )
-                response.raise_for_status()
-                message = response.json()
+                text = self._html_to_whatsapp(body)
+                if text:
+                    response = manager.send_text(gateway, token, text)
+                    message_id = self._send_response_message_id(response) or message_id
         except Exception as exc:
             buff = StringIO()
             traceback.print_exc(file=buff)
@@ -374,65 +579,33 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                 raise MailDeliveryException(
                     self.env._("Unable to send the WhatsApp Web message")
                 ) from exc
-            else:
-                _logger.warning("Issue sending message with id %s: %s", record.id, exc)
-                record.sudo().write(
-                    {
-                        "notification_status": "exception",
-                        "failure_reason": str(exc),
-                        "failure_type": "unknown",
-                    }
-                )
-        if message:
+            _logger.warning("Issue sending message with id %s: %s", record.id, exc)
+            record.sudo().write(
+                {
+                    "notification_status": "exception",
+                    "failure_reason": str(exc),
+                    "failure_type": "unknown",
+                }
+            )
+        if message_id:
             record.sudo().write(
                 {
                     "notification_status": "sent",
                     "failure_reason": False,
-                    "gateway_message_id": message.get("id", ""),
+                    "gateway_message_id": message_id,
                 }
             )
-        # Note: auto_commit is handled by the caller framework, not directly here
 
     def _get_media_type(self, mimetype):
         """Map mimetype to WhatsApp media type."""
+        mimetype = mimetype or ""
         if mimetype.startswith("image/"):
             return "image"
-        elif mimetype.startswith("video/"):
+        if mimetype.startswith("video/"):
             return "video"
-        elif mimetype.startswith("audio/"):
+        if mimetype.startswith("audio/"):
             return "audio"
-        elif mimetype == "application/pdf":
-            return "document"
-        elif mimetype in [
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.ms-excel",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.ms-powerpoint",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ]:
-            return "document"
         return "document"
-
-    def _upload_media(self, gateway, attachment):
-        """Upload media to WhatsApp Web service."""
-        try:
-            b64_content = base64.b64encode(attachment.raw).decode()
-            response = requests.post(
-                f"{gateway._whatsapp_web_base_url()}/api/upload-media",
-                headers=gateway._whatsapp_web_headers(),
-                json={
-                    "fileName": attachment.name,
-                    "mimetype": attachment.mimetype,
-                    "data": b64_content,
-                },
-                timeout=60,
-            )
-            response.raise_for_status()
-            return response.json().get("mediaId")
-        except Exception as exc:
-            _logger.error("Failed to upload media: %s", exc)
-            return None
 
     def _html_to_whatsapp(self, body):
         """Turn the html formatting of an outgoing body into text markers."""
@@ -493,6 +666,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                     "filename": media_name if media_type == "document" else None,
                 },
             }
+        return False
 
     def _send_media_payload(self, channel, media_id, media_type, media_name):
         payload = {
@@ -561,156 +735,55 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             "gateway_token": str(author_id),
         }
 
-    def _fetch_qr_code(self, gateway):
-        """Retrieve the QR code from the WhatsApp Web service.
-
-        Return a tuple ``(qr_code, error_message)`` where ``error_message`` is
-        a user-friendly explanation when the QR code cannot be retrieved.
-        """
-        gateway.ensure_one()
-        base_url = gateway._whatsapp_web_base_url()
-        if not base_url:
-            return None, gateway.env._(
-                "The WhatsApp Web Service URL is not configured. "
-                "Set it before requesting a QR code."
-            )
-        if not gateway.whatsapp_web_service_token:
-            return None, gateway.env._(
-                "The Service API Token is not configured. "
-                "Set it before requesting a QR code."
-            )
+    # ------------------------------------------------------------------
+    # QR / connection state (delegated to the neonize manager)
+    # ------------------------------------------------------------------
+    def _fetch_qr_code(self, gateway, refresh=False):
+        """Return a tuple ``(qr_code, error_message)`` from neonize."""
         try:
-            response = requests.get(
-                f"{base_url}/api/qr",
-                headers=gateway._whatsapp_web_headers(),
-                timeout=10,
-            )
-        except requests.exceptions.RequestException as exc:
-            _logger.error("Failed to reach WhatsApp Web service: %s", exc)
+            return get_manager().fetch_qr_code(gateway, refresh=refresh)
+        except WhatsAppWebError as exc:
+            return None, str(exc)
+        except Exception as exc:
+            _logger.exception("Failed to generate WhatsApp Web QR code")
             return None, gateway.env._(
-                "Could not reach the WhatsApp Web service at %(url)s. "
-                "Check that the service is running and that the URL is correct. "
-                "Details: %(error)s",
-                url=base_url,
-                error=exc,
+                "Could not generate the WhatsApp Web QR code: %s", exc
             )
-        if response.status_code == 404:
-            return None, gateway.env._(
-                "The WhatsApp Web service at %(url)s is running, but the QR code "
-                "is not available yet. Wait a few seconds and try again.",
-                url=base_url,
-            )
-        try:
-            response.raise_for_status()
-        except requests.exceptions.HTTPError as exc:
-            _logger.error("Failed to get QR code: %s", exc)
-            return None, gateway.env._(
-                "The WhatsApp Web service at %(url)s returned an error "
-                "(HTTP %(status)s) while generating the QR code.",
-                url=base_url,
-                status=response.status_code,
-            )
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            _logger.error("Invalid QR code response from service: %s", exc)
-            return None, gateway.env._(
-                "The WhatsApp Web service returned an invalid response."
-            )
-        qr = payload.get("qr") if isinstance(payload, dict) else None
-        if not qr:
-            return None, gateway.env._(
-                "The WhatsApp Web service did not return a QR code. "
-                "Wait a few seconds and try again."
-            )
-        return qr, None
 
     def _get_qr_code(self, gateway):
-        """Get QR code from WhatsApp Web service."""
+        """Get the current QR code from the WhatsApp Web client."""
         qr, _error = self._fetch_qr_code(gateway)
         return qr
 
     def _fetch_connection_state(self, gateway):
-        """Retrieve the connection state from the WhatsApp Web service.
-
-        Return a tuple ``(state, error_message)``.
-        """
-        gateway.ensure_one()
-        base_url = gateway._whatsapp_web_base_url()
-        if not base_url:
-            return None, gateway.env._(
-                "The WhatsApp Web Service URL is not configured."
-            )
-        if not gateway.whatsapp_web_service_token:
-            return None, gateway.env._("The Service API Token is not configured.")
+        """Return a tuple ``(state, error_message)`` for the gateway."""
         try:
-            response = requests.get(
-                f"{base_url}/api/state",
-                headers=gateway._whatsapp_web_headers(),
-                timeout=10,
-            )
-        except requests.exceptions.RequestException as exc:
-            _logger.error("Failed to reach WhatsApp Web service: %s", exc)
+            return get_manager().connection_state(gateway)
+        except WhatsAppWebError as exc:
+            return None, str(exc)
+        except Exception as exc:
+            _logger.exception("Failed to read WhatsApp Web connection state")
             return None, gateway.env._(
-                "Could not reach the WhatsApp Web service at %(url)s. "
-                "Check that the service is running and that the URL is correct. "
-                "Details: %(error)s",
-                url=base_url,
-                error=exc,
+                "Could not check the WhatsApp Web connection: %s", exc
             )
-        try:
-            response.raise_for_status()
-        except requests.exceptions.HTTPError as exc:
-            _logger.error("Failed to get connection state: %s", exc)
-            return None, gateway.env._(
-                "The WhatsApp Web service at %(url)s returned an error "
-                "(HTTP %(status)s) while checking the connection.",
-                url=base_url,
-                status=response.status_code,
-            )
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            _logger.error("Invalid state response from service: %s", exc)
-            return None, gateway.env._(
-                "The WhatsApp Web service returned an invalid state response."
-            )
-        state = payload.get("state") if isinstance(payload, dict) else None
-        if not state:
-            return None, gateway.env._(
-                "The WhatsApp Web service did not report a connection state."
-            )
-        return state, None
 
     def _get_connection_state(self, gateway):
-        """Get connection state from WhatsApp Web service."""
         state, _error = self._fetch_connection_state(gateway)
         return state or "unreachable"
 
     def _fetch_service_info(self, gateway):
-        """Retrieve account information from the WhatsApp Web service.
-
-        Return a tuple ``(info, error_message)``.
-        """
-        gateway.ensure_one()
-        base_url = gateway._whatsapp_web_base_url()
-        if not base_url or not gateway.whatsapp_web_service_token:
-            return None, gateway.env._(
-                "The WhatsApp Web service is not properly configured."
-            )
+        """Return account information for a connected gateway."""
         try:
-            response = requests.get(
-                f"{base_url}/api/info",
-                headers=gateway._whatsapp_web_headers(),
-                timeout=10,
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except Exception as exc:
-            _logger.warning("Failed to get WhatsApp Web service info: %s", exc)
+            info = get_manager().get_info(gateway)
+        except WhatsAppWebError as exc:
             return None, str(exc)
-        if not isinstance(payload, dict):
-            return None, gateway.env._(
-                "The WhatsApp Web service returned an invalid info response."
-            )
-        return payload, None
+        except Exception as exc:
+            _logger.warning("Failed to get WhatsApp Web info: %s", exc)
+            return None, str(exc)
+        if not info:
+            return None, gateway.env._("The WhatsApp Web gateway is not connected.")
+        return info, None
+
+    def _set_webhook(self, gateway):
+        """WhatsApp Web is a direct connection and has no webhook."""
+        gateway.integrated_webhook_state = False

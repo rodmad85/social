@@ -43,13 +43,18 @@ Message Types Supported
 * **Location** - Google Maps link
 * **Contacts** - vCard contacts
 
+Media processing for stickers, voice notes, videos and thumbnails requires
+`ffmpeg`/`ffprobe` installed on the Odoo server.
+
 Session Management
 ------------------
 
-* The Node.js service persists the session in the `SESSION_PATH` directory
-* After initial QR code scan, the session survives restarts
-* If session expires (WhatsApp logs out), click **Get QR Code** again
-* Use **Disconnect** button to force logout and clear session
+* The WhatsApp Web session is persisted locally in
+  `<data_dir>/whatsapp_web_sessions/`
+* After the initial QR code scan, the session survives reconnect and Odoo
+  restarts
+* If the session expires or WhatsApp logs out, click **Get QR Code** again
+* Use **Disconnect** to force logout and clear the local session
 
 Multi-Company Support
 ---------------------
@@ -62,20 +67,19 @@ Troubleshooting
 
 ### QR Code not appearing
 
-1. Check if Node.js service is running: `pm2 status` or `curl http://localhost:3000/api/health`
-2. Check service logs: `pm2 logs whatsapp-web-service`
-3. Ensure Puppeteer dependencies are installed (Chrome/Chromium)
+1. Check the Odoo server logs for neonize connection errors
+2. Verify network access to WhatsApp servers
+3. Click **Check Connection** to inspect the gateway state
 
 ### Messages not syncing
 
-1. Verify webhook URL is accessible from the service server
-2. Check webhook secret matches in both Odoo and service `.env`
-3. Check Odoo logs for webhook errors
+1. Verify the gateway is connected (**Check Connection**)
+2. Check Odoo logs for processing errors
 
-### Media not downloading
+### Media not downloading / sending
 
-1. Ensure service has permission to write to temp directory
-2. Check media download endpoint implementation in service
+1. Install `ffmpeg` and `ffprobe` on the Odoo server
+2. Check the Odoo server logs for media download errors
 
 ### Session expires frequently
 
@@ -84,4 +88,4 @@ Troubleshooting
    - Too many linked devices (max 4)
    - Network issues
    - WhatsApp security updates
-2. Consider running service on a stable network with dedicated IP
+2. Consider running Odoo on a stable network with a dedicated IP

@@ -1,13 +1,23 @@
 # Copyright 2026 Madooit
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
+import tempfile
+import threading
 from unittest.mock import Mock, patch
-
-import requests
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools import mute_logger
+
+from odoo.addons.base.models.ir_mail_server import MailDeliveryException
+from odoo.addons.mail_gateway_whatsapp_web.models import whatsapp_web_manager
+from odoo.addons.mail_gateway_whatsapp_web.models.whatsapp_web_manager import (
+    WhatsAppWebManager,
+    jid_to_token,
+    token_to_jid,
+)
+
+SERVICE_PATH = "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
 
 
 @tagged("post_install", "-at_install", "mail_gateway_whatsapp_web")
@@ -17,7 +27,7 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         super().setUpClass()
         cls.Gateway = cls.env["mail.gateway"]
         cls.Partner = cls.env["res.partner"]
-        cls.Service = cls.env["mail.gateway.whatsapp.web"]
+        cls.Service = cls.env["mail.gateway.whatsapp_web"]
 
         # Create a test partner
         cls.partner = cls.Partner.create(
@@ -27,17 +37,54 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
             }
         )
 
-        # Create a WhatsApp Web gateway
+        # Create a WhatsApp Web gateway; base token is auto-generated
         cls.gateway = cls.Gateway.create(
             {
                 "name": "Test WhatsApp Web Gateway",
                 "gateway_type": "whatsapp_web",
-                "whatsapp_web_service_url": "http://localhost:3000",
-                "whatsapp_web_service_token": "test-token",
-                "whatsapp_web_verify_token": "verify-token",
-                "whatsapp_web_webhook_secret": "webhook-secret",
             }
         )
+
+    def setUp(self):
+        super().setUp()
+        self.gateway.write(
+            {
+                "whatsapp_web_phone_number": False,
+                "whatsapp_web_session_data": False,
+            }
+        )
+
+    @staticmethod
+    def _fake_record(body="<p>Hello <strong>World</strong></p>", attachments=()):
+        record = Mock()
+        record.id = 42
+        channel = Mock()
+        channel.gateway_channel_token = "5511999999999@c.us"
+        record.gateway_channel_id = channel
+        record.mail_message_id = Mock(body=body, attachment_ids=list(attachments))
+        record.sudo.return_value = record
+        return record
+
+    @staticmethod
+    def _build_event(
+        message_id="MSG1",
+        phone="5511999999999",
+        body="Hello *World*",
+        timestamp=1760000000,
+    ):
+        from neonize.proto import Neonize_pb2 as NeonizeProto
+
+        event = NeonizeProto.Message()
+        event.Info.ID = message_id
+        event.Info.Timestamp = timestamp
+        event.Info.Pushname = "Alice"
+        event.Info.MessageSource.Chat.User = phone
+        event.Info.MessageSource.Chat.Server = "s.whatsapp.net"
+        event.Info.MessageSource.Sender.User = phone
+        event.Info.MessageSource.Sender.Server = "s.whatsapp.net"
+        event.Info.MessageSource.IsFromMe = False
+        event.Message.conversation = body
+        return event
 
     def test_gateway_creation(self):
         """Test that WhatsApp Web gateway can be created."""
@@ -47,51 +94,14 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         # The base token is hidden in the view and auto-generated on create
         self.assertTrue(self.gateway.token)
 
-    def test_base_url_normalization(self):
-        """Service URL is normalized before building endpoint URLs."""
-        self.gateway.write({"whatsapp_web_service_url": " http://localhost:3000/  "})
-        self.assertEqual(self.gateway._whatsapp_web_base_url(), "http://localhost:3000")
-        self.gateway.write({"whatsapp_web_service_token": " token "})
-        self.assertEqual(
-            self.gateway._whatsapp_web_headers()["Authorization"], "Bearer token"
-        )
-
-    @mute_logger(
-        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
-    )
-    def test_get_qr_code_unreachable_service(self):
-        """A clear error is raised when the service cannot be reached."""
-        with patch(
-            "odoo.addons.mail_gateway_whatsapp_web.models."
-            "mail_gateway_whatsapp_web.requests.get",
-            side_effect=requests.exceptions.ConnectionError("Connection refused"),
-        ):
-            with self.assertRaisesRegex(UserError, "localhost:3000"):
-                self.gateway.button_get_qr_code()
-
-    def test_generate_service_token(self):
-        """The action generates a new random Service API Token."""
-        action = self.gateway.action_generate_whatsapp_web_service_token()
-        token = self.gateway.whatsapp_web_service_token
-        self.assertTrue(token)
-        self.assertNotEqual(token, "test-token")
-        self.assertEqual(action["params"]["type"], "success")
-        self.assertIn(token, action["params"]["message"])
-        # Generating again replaces the token with a new value
-        self.gateway.action_generate_whatsapp_web_service_token()
-        self.assertNotEqual(self.gateway.whatsapp_web_service_token, token)
-
+    @mute_logger(SERVICE_PATH)
     def test_get_qr_code_success(self):
-        """The QR wizard is opened when the service returns a QR code."""
-        response = Mock()
-        response.status_code = 200
-        response.json.return_value = {"qr": "qr-data"}
-        with patch(
-            "odoo.addons.mail_gateway_whatsapp_web.models."
-            "mail_gateway_whatsapp_web.requests.get",
-            return_value=response,
-        ) as mocked_get:
+        """The QR wizard is opened when neonize emits a QR code."""
+        manager = Mock()
+        manager.fetch_qr_code.return_value = ("qr-data", None)
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
             action = self.gateway.button_get_qr_code()
+        manager.fetch_qr_code.assert_called_once_with(self.gateway, refresh=False)
         self.assertEqual(action["tag"], "display_notification")
         self.assertEqual(
             action["params"]["next"]["res_model"], "whatsapp.web.qr.wizard"
@@ -99,50 +109,158 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertEqual(
             action["params"]["next"]["context"]["default_qr_code"], "qr-data"
         )
-        mocked_get.assert_called_once()
-        self.assertTrue(
-            mocked_get.call_args.args[0].endswith("/api/qr"),
-            mocked_get.call_args.args[0],
-        )
 
-    @mute_logger(
-        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
-    )
-    def test_check_connection_unreachable_service(self):
-        """Unreachable service is reported as a service error, not disconnected."""
-        with patch(
-            "odoo.addons.mail_gateway_whatsapp_web.models."
-            "mail_gateway_whatsapp_web.requests.get",
-            side_effect=requests.exceptions.ConnectionError("Connection refused"),
-        ):
-            action = self.gateway.button_check_connection()
-        self.assertEqual(action["params"]["type"], "danger")
-        self.assertIn("localhost:3000", action["params"]["message"])
+    @mute_logger(SERVICE_PATH)
+    def test_get_qr_code_error(self):
+        """An explanatory error is raised when no QR code can be generated."""
+        manager = Mock()
+        manager.fetch_qr_code.return_value = (
+            None,
+            "Timed out waiting for the WhatsApp QR code.",
+        )
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            with self.assertRaisesRegex(UserError, "Timed out"):
+                self.gateway.button_get_qr_code()
 
     def test_check_connection_connected(self):
         """Connected state stores phone number and session data."""
-        state_response = Mock()
-        state_response.status_code = 200
-        state_response.json.return_value = {"state": "connected"}
-        info_response = Mock()
-        info_response.status_code = 200
-        info_response.json.return_value = {
+        manager = Mock()
+        manager.connection_state.return_value = ("connected", None)
+        manager.get_info.return_value = {
             "phoneNumber": "5511999999999",
             "sessionData": '{"connected": true}',
         }
-        with patch(
-            "odoo.addons.mail_gateway_whatsapp_web.models."
-            "mail_gateway_whatsapp_web.requests.get",
-            side_effect=[state_response, info_response],
-        ):
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
             action = self.gateway.button_check_connection()
         self.assertEqual(action["params"]["type"], "success")
         self.assertEqual(self.gateway.whatsapp_web_phone_number, "5511999999999")
         self.assertTrue(self.gateway.whatsapp_web_connected)
 
+    def test_check_connection_error(self):
+        """Connection error from the manager is reported as danger."""
+        manager = Mock()
+        manager.connection_state.return_value = (
+            None,
+            "Could not connect to the WhatsApp servers: offline",
+        )
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            action = self.gateway.button_check_connection()
+        self.assertEqual(action["params"]["type"], "danger")
+        self.assertIn("offline", action["params"]["message"])
+
+    def test_check_connection_unauthenticated(self):
+        """An expired session clears the stored marker and phone."""
+        self.gateway.write(
+            {
+                "whatsapp_web_phone_number": "5511999999999",
+                "whatsapp_web_session_data": '{"connected": true}',
+            }
+        )
+        manager = Mock()
+        manager.connection_state.return_value = ("unauthenticated", None)
+        with (
+            patch(f"{SERVICE_PATH}.get_manager", return_value=manager),
+            patch(
+                "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway.get_manager",
+                return_value=manager,
+            ),
+        ):
+            action = self.gateway.button_check_connection()
+        manager.stop_session.assert_called_once_with(
+            self.gateway.id, logout=False, delete_session=True
+        )
+        self.assertEqual(action["params"]["type"], "warning")
+        self.assertFalse(self.gateway.whatsapp_web_phone_number)
+        self.assertFalse(self.gateway.whatsapp_web_session_data)
+
+    def test_disconnect(self):
+        """Disconnect logs out, removes the session and clears fields."""
+        self.gateway.write(
+            {
+                "whatsapp_web_phone_number": "5511999999999",
+                "whatsapp_web_session_data": '{"connected": true}',
+            }
+        )
+        manager = Mock()
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway.get_manager",
+            return_value=manager,
+        ):
+            action = self.gateway.button_disconnect_whatsapp_web()
+        manager.stop_session.assert_called_once_with(
+            self.gateway.id, logout=True, delete_session=True
+        )
+        self.assertEqual(action["params"]["type"], "success")
+        self.assertFalse(self.gateway.whatsapp_web_phone_number)
+        self.assertFalse(self.gateway.whatsapp_web_session_data)
+
+    def test_wizard_qr_image(self):
+        """The QR wizard computes a PNG image from the QR payload."""
+        wizard = self.env["whatsapp.web.qr.wizard"].create(
+            {"gateway_id": self.gateway.id, "qr_code": "test-qr-data"}
+        )
+        self.assertTrue(wizard.qr_code_image)
+
+    def test_wizard_refresh_qr(self):
+        """Refresh QR asks the client manager for a fresh QR code."""
+        wizard = self.env["whatsapp.web.qr.wizard"].create(
+            {"gateway_id": self.gateway.id, "qr_code": "old-qr"}
+        )
+        with patch.object(
+            type(self.Service), "_fetch_qr_code", return_value=("new-qr", None)
+        ) as fetch_mock:
+            wizard.action_refresh_qr()
+        fetch_mock.assert_called_once_with(wizard.gateway_id, refresh=True)
+        self.assertEqual(wizard.qr_code, "new-qr")
+        self.assertEqual(wizard.state, "waiting")
+
+    def test_wizard_check_connection_connected(self):
+        """Wizard marks connected and stores phone/session marker."""
+        wizard = self.env["whatsapp.web.qr.wizard"].create(
+            {"gateway_id": self.gateway.id, "qr_code": "qr"}
+        )
+        info = {"phoneNumber": "5511999999999", "sessionData": '{"ok": true}'}
+        with (
+            patch.object(
+                type(self.Service),
+                "_fetch_connection_state",
+                return_value=("connected", None),
+            ),
+            patch.object(
+                type(self.Service),
+                "_fetch_service_info",
+                return_value=(info, None),
+            ),
+        ):
+            action = wizard.action_check_connection()
+        self.assertEqual(action["params"]["type"], "success")
+        self.assertEqual(wizard.state, "connected")
+        self.assertEqual(self.gateway.whatsapp_web_phone_number, "5511999999999")
+        self.assertEqual(self.gateway.whatsapp_web_session_data, '{"ok": true}')
+
+    def test_wizard_check_connection_expired(self):
+        """Wizard marks expired and clears stored connection values."""
+        self.gateway.write(
+            {
+                "whatsapp_web_phone_number": "5511999999999",
+                "whatsapp_web_session_data": '{"ok": true}',
+            }
+        )
+        wizard = self.env["whatsapp.web.qr.wizard"].create(
+            {"gateway_id": self.gateway.id, "qr_code": "qr"}
+        )
+        with patch.object(
+            type(self.Service),
+            "_fetch_connection_state",
+            return_value=("unauthenticated", None),
+        ):
+            action = wizard.action_check_connection()
+        self.assertEqual(action["params"]["type"], "warning")
+        self.assertEqual(wizard.state, "expired")
+        self.assertFalse(self.gateway.whatsapp_web_connected)
+
     def test_whatsapp_is_bsuid(self):
         """Test BSUID detection for WhatsApp Web format."""
-        # WhatsApp Web uses format like 5511999999999@c.us
         self.assertTrue(self.Service._whatsapp_is_bsuid("5511999999999@c.us"))
         self.assertTrue(self.Service._whatsapp_is_bsuid("1234567890@s.whatsapp.net"))
         self.assertFalse(self.Service._whatsapp_is_bsuid("5511999999999"))
@@ -150,7 +268,6 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
 
     def test_whatsapp_get_sender(self):
         """Test sender extraction from message data."""
-        # Test various message formats
         self.assertEqual(
             self.Service._whatsapp_get_sender({"from": "5511999999999@c.us"}),
             "5511999999999@c.us",
@@ -167,15 +284,12 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
 
     def test_whatsapp_find_partner(self):
         """Test partner lookup by WhatsApp ID."""
-        # Test with WhatsApp Web format
         partner = self.Service._whatsapp_find_partner("5511999999999@c.us")
         self.assertEqual(partner, self.partner)
 
-        # Test with plain phone
         partner = self.Service._whatsapp_find_partner("5511999999999")
         self.assertEqual(partner, self.partner)
 
-        # Test non-existent
         partner = self.Service._whatsapp_find_partner("5511888888888@c.us")
         self.assertFalse(partner)
 
@@ -200,14 +314,10 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertEqual(self.Service._get_media_type("video/mp4"), "video")
         self.assertEqual(self.Service._get_media_type("audio/ogg"), "audio")
         self.assertEqual(self.Service._get_media_type("application/pdf"), "document")
-        self.assertEqual(self.Service._get_media_type("application/msword"), "document")
         self.assertEqual(self.Service._get_media_type("text/plain"), "document")
 
-    @mute_logger(
-        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
-    )
     def test_send_payload_text(self):
-        """Test send payload for text message."""
+        """Test send payload helper for text message."""
         channel = self.env["discuss.channel"].create(
             {
                 "name": "Test Channel",
@@ -216,48 +326,306 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
                 "gateway_channel_token": "5511999999999@c.us",
             }
         )
-
         payload = self.Service._send_payload(channel, body="Hello World")
-
         self.assertEqual(payload["to"], "5511999999999@c.us")
         self.assertEqual(payload["type"], "text")
         self.assertEqual(payload["text"]["body"], "Hello World")
 
-    @mute_logger(
-        "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web"
-    )
     def test_send_payload_media(self):
-        """Test send payload for media message."""
+        """Test send payload helper for media message."""
         channel = self.env["discuss.channel"].create(
             {
-                "name": "Test Channel",
+                "name": "Test Media Channel",
                 "channel_type": "gateway",
                 "gateway_id": self.gateway.id,
                 "gateway_channel_token": "5511999999999@c.us",
             }
         )
-
         payload = self.Service._send_media_payload(
             channel, "media123", "image", "photo.jpg"
         )
-
         self.assertEqual(payload["to"], "5511999999999@c.us")
         self.assertEqual(payload["type"], "image")
         self.assertEqual(payload["image"]["id"], "media123")
 
-    def test_webhook_verification(self):
-        """Test webhook verification endpoint."""
-        # This would test the controller endpoint
-        # For now, verify the method exists
-        self.assertTrue(hasattr(self.Service, "_receive_get_update"))
-        self.assertTrue(hasattr(self.Service, "_verify_update"))
+    def test_send_text_uses_neonize(self):
+        """Outgoing text is sent through the neonize manager."""
+        record = self._fake_record()
+        response = Mock()
+        response.ID = "OUT-1"
+        manager = Mock()
+        manager.send_text.return_value = response
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            self.Service._send(self.gateway, record)
+        manager.send_text.assert_called_once()
+        args = manager.send_text.call_args.args
+        self.assertEqual(args[0], self.gateway)
+        self.assertEqual(args[1], "5511999999999@c.us")
+        self.assertIn("*World*", args[2])
+        record.write.assert_called_with(
+            {
+                "notification_status": "sent",
+                "failure_reason": False,
+                "gateway_message_id": "OUT-1",
+            }
+        )
+
+    def test_send_media_uses_neonize(self):
+        """Outgoing attachments are sent through the neonize manager."""
+        attachment = Mock()
+        attachment.raw = b"image-bytes"
+        attachment.name = "photo.jpg"
+        attachment.mimetype = "image/jpeg"
+        record = self._fake_record(body=False, attachments=[attachment])
+        response = Mock()
+        response.ID = "OUT-2"
+        manager = Mock()
+        manager.send_media.return_value = response
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            self.Service._send(self.gateway, record)
+        manager.send_media.assert_called_once_with(
+            self.gateway,
+            "5511999999999@c.us",
+            b"image-bytes",
+            "image",
+            filename="photo.jpg",
+            mimetype="image/jpeg",
+        )
+        manager.send_text.assert_not_called()
+        record.write.assert_called_with(
+            {
+                "notification_status": "sent",
+                "failure_reason": False,
+                "gateway_message_id": "OUT-2",
+            }
+        )
+
+    @mute_logger(SERVICE_PATH)
+    def test_send_error_writes_exception(self):
+        """Send failures are recorded on the notification."""
+        record = self._fake_record(body="<p>Hello</p>")
+        manager = Mock()
+        manager.send_text.side_effect = RuntimeError("client disconnected")
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            self.Service._send(self.gateway, record)
+        record.write.assert_called_with(
+            {
+                "notification_status": "exception",
+                "failure_reason": "client disconnected",
+                "failure_type": "unknown",
+            }
+        )
+
+    @mute_logger(SERVICE_PATH)
+    def test_send_error_raise_exception(self):
+        """Raise exception mode raises MailDeliveryException."""
+        record = self._fake_record(body="<p>Hello</p>")
+        manager = Mock()
+        manager.send_text.side_effect = RuntimeError("client disconnected")
+        with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
+            with self.assertRaises(MailDeliveryException):
+                self.Service._send(self.gateway, record, raise_exception=True)
+
+    def test_extract_neonize_text_event(self):
+        """A neonize text event is converted into an update dict."""
+        event = self._build_event()
+        payload = self.Service._extract_neonize_payload(event.Message, event.Info)
+        self.assertEqual(payload["type"], "text")
+        self.assertEqual(payload["body"], "Hello *World*")
+
+    def test_extract_neonize_location_and_contact(self):
+        """Location and contact protobufs are mapped to update payloads."""
+        from neonize.proto import Neonize_pb2 as NeonizeProto
+
+        event = NeonizeProto.Message()
+        event.Info.ID = "LOC1"
+        event.Info.Timestamp = 1760000000
+        event.Message.locationMessage.degreesLatitude = -23.5
+        event.Message.locationMessage.degreesLongitude = -46.6
+        payload = self.Service._extract_neonize_payload(event.Message, event.Info)
+        self.assertEqual(payload["type"], "location")
+        self.assertEqual(payload["location"]["latitude"], -23.5)
+        self.assertEqual(payload["location"]["longitude"], -46.6)
+
+        event = NeonizeProto.Message()
+        event.Info.ID = "CONTACT1"
+        event.Info.Timestamp = 1760000000
+        event.Message.contactMessage.displayName = "John Doe"
+        payload = self.Service._extract_neonize_payload(event.Message, event.Info)
+        self.assertEqual(payload["type"], "contacts")
+        self.assertEqual(payload["contacts"][0]["name"]["formatted_name"], "John Doe")
+
+    def test_receive_neonize_text_message(self):
+        """Incoming neonize messages are posted into Discuss."""
+        event = self._build_event(message_id="IN1", body="Hello *World*")
+        self.Service._receive_neonize_message(self.gateway, event)
+        channel = self.env["discuss.channel"].search(
+            [
+                ("gateway_id", "=", self.gateway.id),
+                ("gateway_channel_token", "=", "5511999999999@c.us"),
+            ],
+            limit=1,
+        )
+        self.assertTrue(channel)
+        message = channel.message_ids.filtered(lambda m: "Hello" in (m.body or ""))
+        self.assertTrue(message)
+        self.assertIn("<strong>World</strong>", message[-1].body)
+        self.assertEqual(message[-1].gateway_type, "whatsapp_web")
+
+    def test_receive_neonize_media_message(self):
+        """Incoming media is downloaded with neonize and attached."""
+        from neonize.proto import Neonize_pb2 as NeonizeProto
+
+        event = NeonizeProto.Message()
+        event.Info.ID = "IMG1"
+        event.Info.Timestamp = 1760000000
+        event.Info.MessageSource.Chat.User = "5511999999999"
+        event.Info.MessageSource.Chat.Server = "s.whatsapp.net"
+        event.Info.MessageSource.Sender.User = "5511999999999"
+        event.Info.MessageSource.Sender.Server = "s.whatsapp.net"
+        event.Info.MessageSource.IsFromMe = False
+        event.Message.imageMessage.caption = "Photo caption"
+        event.Message.imageMessage.mimetype = "image/jpeg"
+        client = Mock()
+        client.download_any.return_value = b"fake-jpeg-bytes"
+        self.Service._receive_neonize_message(self.gateway, event, client=client)
+        client.download_any.assert_called_once()
+        channel = self.env["discuss.channel"].search(
+            [
+                ("gateway_id", "=", self.gateway.id),
+                ("gateway_channel_token", "=", "5511999999999@c.us"),
+            ],
+            limit=1,
+        )
+        self.assertTrue(channel)
+        message = channel.message_ids.filtered(
+            lambda m: "Photo caption" in (m.body or "")
+        )
+        self.assertTrue(message)
+        self.assertTrue(message[-1].attachment_ids)
+        self.assertEqual(message[-1].attachment_ids[0].name, "IMG1.jpg")
+
+
+@tagged("post_install", "-at_install", "mail_gateway_whatsapp_web")
+class TestWhatsAppWebManager(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.Gateway = cls.env["mail.gateway"]
+        cls.gateway = cls.Gateway.create(
+            {
+                "name": "Manager Test Gateway",
+                "gateway_type": "whatsapp_web",
+            }
+        )
+
+    def test_jid_token_conversion(self):
+        """JID and Odoo channel token conversions round-trip."""
+        from neonize.utils.jid import build_jid
+
+        jid = build_jid("5511999999999", "s.whatsapp.net")
+        token = jid_to_token(jid)
+        self.assertEqual(token, "5511999999999@c.us")
+        converted = token_to_jid(token)
+        self.assertEqual(converted.User, "5511999999999")
+        self.assertEqual(converted.Server, "s.whatsapp.net")
+
+    def test_connection_state_disconnected(self):
+        """A gateway without a session marker reports disconnected."""
+        manager = WhatsAppWebManager()
+        state, error = manager.connection_state(self.gateway)
+        self.assertEqual(state, "disconnected")
+        self.assertIsNone(error)
+
+    def test_session_lifecycle_and_qr(self):
+        """Manager starts a neonize client, returns its QR and stops it."""
+        tmpdir = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmpdir, True))
+        created = []
+
+        class FakeEvent:
+            def __init__(self):
+                self.qr_callback = None
+                self.handlers = {}
+
+            def __call__(self, event):
+                def decorator(func):
+                    self.handlers[event] = func
+                    return func
+
+                return decorator
+
+            def qr(self, func):
+                self.qr_callback = func
+
+        class FakeClient:
+            def __init__(self, path, new_device=False):
+                self.path = path
+                self.new_device = new_device
+                self.event = FakeEvent()
+                self.started = threading.Event()
+                self.release = threading.Event()
+                self.stop_called = False
+                self.logout_called = False
+                self.sent = []
+                created.append(self)
+
+            def connect(self):
+                self.started.set()
+                self.release.wait(timeout=10)
+
+            def stop(self):
+                self.stop_called = True
+                self.release.set()
+
+            def logout(self):
+                self.logout_called = True
+
+            def send_message(self, to, message):
+                self.sent.append((to, message))
+                response = Mock()
+                response.ID = "OUT-1"
+                return response
+
+        manager = WhatsAppWebManager()
+        manager._sessions_dir = lambda: tmpdir
+        with patch.object(whatsapp_web_manager, "NewClient", FakeClient):
+            session = manager.ensure_session(self.gateway)
+            self.assertEqual(len(created), 1)
+            client = created[0]
+            self.assertTrue(client.started.wait(2))
+            self.assertEqual(client.path, manager.session_path(self.gateway.id))
+            self.assertTrue(client.new_device)
+            self.assertEqual(session.state, "connecting")
+
+            # QR callback stores the QR text and updates the state
+            client.event.qr_callback(client, b"qr-string")
+            self.assertEqual(session.state, "qr")
+            self.assertEqual(session.qr, "qr-string")
+            qr, error = manager.fetch_qr_code(self.gateway)
+            self.assertEqual(qr, "qr-string")
+            self.assertIsNone(error)
+
+            # Sending text uses the connected client
+            session.state = "connected"
+            response = manager.send_text(self.gateway, "5511999999999@c.us", "Hello")
+            self.assertEqual(response.ID, "OUT-1")
+            self.assertEqual(len(client.sent), 1)
+            self.assertEqual(client.sent[0][0].User, "5511999999999")
+            self.assertEqual(client.sent[0][1], "Hello")
+
+            # Stopping logs out and removes the session from memory
+            manager.stop_session(self.gateway.id, logout=True, delete_session=True)
+            self.assertTrue(client.stop_called)
+            self.assertTrue(client.logout_called)
+            self.assertIsNone(manager.get_session(self.gateway.id))
 
 
 @tagged("post_install", "-at_install", "mail_gateway_whatsapp_web", "external")
 class TestMailGatewayWhatsAppWebExternal(TransactionCase):
-    """Tests that require external service (marked as external)."""
+    """Tests that require a real WhatsApp connection (marked as external)."""
 
     def test_service_connection(self):
-        """Test connection to WhatsApp Web service (requires running service)."""
-        # This test is skipped by default, run with --test-tags=external
+        # Skipped by default; run with --test-tags=external when a phone is
+        # available to scan the QR code.
         pass

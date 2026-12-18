@@ -4,52 +4,37 @@ Installation
 Prerequisites
 -------------
 
-1. **Node.js 18+** installed on the server
-2. **Odoo 18.0** with `mail_gateway` module installed
-3. Network connectivity between Odoo and the Node.js service
+1. **Odoo 18.0** with `mail_gateway` module installed
+2. Python package **neonize** (and its dependencies) installed in the Odoo
+   Python environment
+3. **FFmpeg** (`ffmpeg` and `ffprobe`) installed on the server for media
+   processing (stickers, voice notes, videos, thumbnails)
 
-Node.js Service Setup
----------------------
+Python Dependencies
+-------------------
 
-1. Create a directory for the service:
+Install the module Python dependencies in the same environment used by Odoo:
 
-   ```bash
-   mkdir -p /opt/whatsapp-web-service
-   cd /opt/whatsapp-web-service
-   ```
+```bash
+pip install neonize qrcode
+```
 
-2. Initialize a Node.js project:
+The module manifest declares `neonize` and `qrcode` as external Python
+dependencies. If they are missing, Odoo will show the module as not installable.
 
-   ```bash
-   npm init -y
-   ```
+FFmpeg (Optional but Recommended)
+---------------------------------
 
-3. Install dependencies:
+Plain text messages and simple images work without FFmpeg. Voice notes, videos,
+stickers and thumbnail generation require FFmpeg:
 
-   ```bash
-   npm install whatsapp-web.js qrcode-terminal express body-parser cors axios
-   ```
+```bash
+# Debian / Ubuntu
+sudo apt-get install ffmpeg
 
-4. Create the service file (`index.js`):
-
-   ```javascript
-   // See CONFIGURE.md for complete service implementation
-   ```
-
-5. Run the service:
-
-   ```bash
-   node index.js
-   ```
-
-   For production, use PM2:
-
-   ```bash
-   npm install -g pm2
-   pm2 start index.js --name whatsapp-web-service
-   pm2 startup
-   pm2 save
-   ```
+# RHEL / Fedora
+sudo dnf install ffmpeg
+```
 
 Odoo Module Installation
 ------------------------
