@@ -19,11 +19,10 @@
         </field>
     </record>
 
-    <act_window
-        id="action_whatsapp_assign_conversation_web"
-        name="Atribuir Conversa WhatsApp Web"
-        res_model="whatsapp.assign.conversation.wizard.web"
-        view_mode="form"
-        target="new"
-    />
+    <record model="ir.actions.act_window" id="action_whatsapp_assign_conversation_web">
+        <field name="name">Atribuir Conversa WhatsApp Web</field>
+        <field name="res_model">whatsapp.assign.conversation.wizard.web</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
 </odoo>
