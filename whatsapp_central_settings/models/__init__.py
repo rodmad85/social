@@ -4,4 +4,6 @@
 from . import mail_gateway
 from . import res_config_settings
 from . import res_partner
+from . import res_users
+from . import whatsapp_composer
 from . import whatsapp_gateway_migration_wizard

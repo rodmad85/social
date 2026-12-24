@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="whatsapp_group_participant_wizard_view_form" model="ir.ui.view">
+        <field name="name">whatsapp.group.participant.wizard.form</field>
+        <field name="model">whatsapp.group.participant.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Participantes do Grupo WhatsApp">
+                <header>
+                    <button name="action_load_participants" string="Carregar Participantes" type="object" class="btn-primary" invisible="state != 'load' or readonly_view"/>
+                    <button name="action_create_partners" string="Criar Parceiros Selecionados" type="object" class="btn-success" invisible="state != 'list' or readonly_view"/>
+                    <button string="Fechar" class="btn-secondary" special="cancel"/>
+                </header>
+                <sheet>
+                    <div class="mb-3" invisible="state != 'load' or readonly_view">
+                        <p class="text-center text-muted">
+                            Clique em <strong>Carregar Participantes</strong> para buscar os membros do grupo via WhatsApp Web API.
+                        </p>
+                    </div>
+                    <div invisible="state != 'list'">
+                        <field name="participant_ids" nolabel="1">
+                            <list editable="bottom" create="false" delete="false">
+                                <field name="name" string="Nome"/>
+                                <field name="phone" string="Telefone"/>
+                                <field name="is_admin" string="Admin"/>
+                                <field name="is_super_admin" string="Super Admin"/>
+                                <field name="partner_id" string="Parceiro Cadastrado" readonly="1"/>
+                                <field name="is_registered" string="Cadastrado" readonly="1"
+                                    widget="boolean_toggle"
+                                    options="{'readonly': true}"/>
+                                <field name="create_partner" string="Criar" 
+                                    invisible="is_registered or readonly_view"
+                                    widget="boolean_toggle"/>
+                            </list>
+                        </field>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_whatsapp_group_participant_wizard" model="ir.actions.act_window">
+        <field name="name">Participantes do Grupo WhatsApp</field>
+        <field name="res_model">whatsapp.group.participant.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

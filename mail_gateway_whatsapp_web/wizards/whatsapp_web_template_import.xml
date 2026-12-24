@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Madooit
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record model="ir.ui.view" id="whatsapp_web_template_import_wizard_view">
+        <field name="name">whatsapp.web.template.import.wizard.form</field>
+        <field name="model">whatsapp.web.template.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Import Templates from Another Gateway">
+                <group>
+                    <field name="gateway_id" readonly="1" />
+                    <field
+                        name="source_gateway_id"
+                        string="Source Gateway"
+                        required="1"
+                    />
+                </group>
+                <footer>
+                    <button
+                        name="action_import"
+                        string="Import"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button string="Cancel" class="btn-default" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record model="ir.actions.act_window" id="whatsapp_web_template_import_action">
+        <field name="name">Import Templates from Another Gateway</field>
+        <field name="res_model">whatsapp.web.template.import.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

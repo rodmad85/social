@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates xml:space="preserve">
+    <!-- Sempre renderizar o componente MessageReactions, mesmo quando não há reações,
+         para permitir que o usuário adicione a primeira reação na mensagem. -->
+    <t t-inherit="mail.Message" t-inherit-mode="primitive">
+        <xpath expr="//MessageReactions" position="attributes">
+            <attribute name="t-if">True</attribute>
+        </xpath>
+    </t>
+</templates>

@@ -1,0 +1,14 @@
+# Python dependencies for mail_gateway_whatsapp_web
+# Install with: pip install -r requirements.txt
+neonize==0.14.0
+python-magic
+cryptography==44.0.3
+pyopenssl==24.3.0
+
+# System dependencies (not installable via pip)
+# Debian/Ubuntu:
+#   sudo apt-get install libmagic1 ffmpeg
+# The `ffmpeg` package provides both the `ffmpeg` and `ffprobe` binaries.
+# libmagic1
+# ffmpeg
+# ffprobe

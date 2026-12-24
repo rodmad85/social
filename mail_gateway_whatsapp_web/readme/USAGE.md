@@ -31,6 +31,33 @@ Incoming messages appear automatically in the **Discuss** app under the
 corresponding channel. The channel is created automatically when a new
 contact messages the WhatsApp number.
 
+### Canais individuais por contato não cadastrado
+
+Mensagens recebidas de contatos que **não estão cadastrados** (sem um
+`res.partner` vinculado ao gateway) agora criam **um canal individual por
+contato**, nomeado com o nome do contato (pushname) ou o número de telefone.
+Isso permite que cada conversa seja gerenciada separadamente no Discuss, sem
+misturar mensagens de contatos diferentes em um único canal.
+
+O campo **Canal Não Atribuído** no formulário do gateway WhatsApp Web é
+mantido apenas para compatibilidade e não é mais usado para roteamento
+automático de mensagens.
+
+### Grupos do WhatsApp
+
+Mensagens recebidas de grupos do WhatsApp geram um canal próprio por grupo,
+nomeado com o assunto do grupo (quando possível obtê-lo pelo cliente
+neonize). O token do canal é o JID do grupo, então cada grupo continua na
+sua própria conversa no Discuss.
+
+### Apagar mensagens
+
+Mensagens recebidas por um gateway podem ser apagadas. A ação de servidor
+**"Apagar Mensagem do WhatsApp Web"** está disponível em `mail.message` e
+remove a notificação de gateway e a mensagem do chatter. Apenas mensagens
+vinculadas a uma notificação de gateway podem ser removidas dessa forma,
+evitando excluir mensagens comuns do chatter por engano.
+
 Message Types Supported
 -----------------------
 

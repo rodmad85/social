@@ -13,3 +13,11 @@ access_link_opportunity_wizard_user,link.opportunity.wizard.user,model_whatsapp_
 access_link_opportunity_wizard_admin,link.opportunity.wizard.admin,model_whatsapp_link_opportunity_wizard,base.group_system,1,1,1,1
 access_link_unassigned_wizard_user,link.unassigned.wizard.user,model_whatsapp_link_unassigned_wizard,mail_gateway.gateway_user,1,1,1,1
 access_link_unassigned_wizard_admin,link.unassigned.wizard.admin,model_whatsapp_link_unassigned_wizard,base.group_system,1,1,1,1
+access_group_participant_wizard_user,group.participant.wizard.user,model_whatsapp_group_participant_wizard,mail_gateway.gateway_user,1,1,1,1
+access_group_participant_wizard_admin,group.participant.wizard.admin,model_whatsapp_group_participant_wizard,base.group_system,1,1,1,1
+access_group_participant_line_user,group.participant.line.user,model_whatsapp_group_participant_line,mail_gateway.gateway_user,1,1,1,1
+access_group_participant_line_admin,group.participant.line.admin,model_whatsapp_group_participant_line,base.group_system,1,1,1,1
+access_contact_list_wizard_user,contact.list.wizard.user,model_whatsapp_contact_list_wizard,mail_gateway.gateway_user,1,1,1,1
+access_contact_list_wizard_admin,contact.list.wizard.admin,model_whatsapp_contact_list_wizard,base.group_system,1,1,1,1
+access_contact_list_line_user,contact.list.line.user,model_whatsapp_contact_list_line,mail_gateway.gateway_user,1,1,1,1
+access_contact_list_line_admin,contact.list.line.admin,model_whatsapp_contact_list_line,base.group_system,1,1,1,1

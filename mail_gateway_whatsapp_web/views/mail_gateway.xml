@@ -31,6 +31,74 @@
                     icon="fa-unlink"
                     confirm="Are you sure you want to disconnect WhatsApp Web?"
                 />
+                <button
+                    type="object"
+                    name="button_reconnect_whatsapp_web"
+                    string="Reconnect"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    icon="fa-refresh"
+                    confirm="Do you want to force reconnect the WhatsApp Web session?"
+                />
+                <button
+                    type="object"
+                    name="button_import_whatsapp_web_group_names"
+                    string="Atualizar Nomes"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
+                    icon="fa-sync"
+                    class="btn-primary"
+                    confirm="Isso vai: 1) Importar nomes dos grupos do WhatsApp; 2) Reprocessar mensagens e criar canais faltantes; 3) Renomear canais de grupos com o subject real. Continuar?"
+                />
+                <button
+                    type="object"
+                    name="button_fetch_whatsapp_web_history"
+                    string="Buscar Histórico"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
+                    icon="fa-history"
+                    class="btn-secondary"
+                    confirm="Isso vai buscar o histórico de mensagens (últimas 200) de todos os canais deste gateway e criar as mensagens que ainda não existem no Odoo. Pode demorar alguns minutos. Continuar?"
+                />
+                <button
+                    type="object"
+                    name="button_perform_initial_sync"
+                    string="Sincronização Inicial"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected or whatsapp_web_initial_sync_done"
+                    icon="fa-cloud-download"
+                    class="btn-primary"
+                    confirm="Isso vai executar a sincronização inicial completa: 1) Baixar todos os contatos do WhatsApp e criar/atualizar parceiros; 2) Baixar todos os grupos e criar/atualizar canais; 3) Buscar histórico recente (últimas 50 mensagens) de todos os chats. Isso pode demorar alguns minutos. Continuar?"
+                />
+                <button
+                    type="object"
+                    name="button_reset_initial_sync"
+                    string="Resetar Sync Inicial"
+                    invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected or not whatsapp_web_initial_sync_done"
+                    icon="fa-undo"
+                    class="btn-secondary"
+                    confirm="Isso vai permitir executar a sincronização inicial novamente. Os dados já sincronizados não serão removidos, apenas a flag será resetada. Continuar?"
+                />
+                <button
+                    type="object"
+                    name="button_import_whatsapp_template_from_gateway"
+                    string="Importar Templates de Outro Gateway"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    icon="fa-copy"
+                    class="btn-secondary"
+                    confirm="Isso vai copiar os templates do gateway de origem para este gateway como rascunhos. Continuar?"
+                />
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button
+                    type="action"
+                    name="%(mail_gateway_whatsapp_web.action_mail_whatsapp_web_template_gateway)d"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    class="oe_stat_button"
+                    icon="fa-whatsapp"
+                >
+                    <field
+                        name="whatsapp_web_template_count"
+                        string="Templates"
+                        widget="statinfo"
+                    />
+                </button>
             </xpath>
             <!-- Fields from the base gateway not used by WhatsApp Web -->
             <xpath expr="//field[@name='token']" position="attributes">
@@ -81,6 +149,18 @@
                     invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
                 />
                 <field name="whatsapp_web_connected" invisible="1" />
+                <field
+                    name="whatsapp_web_initial_sync_done"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    string="Initial Sync Done"
+                    readonly="1"
+                />
+                <field
+                    name="unassigned_channel_id"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    domain="[('channel_type', '=', 'gateway'), ('gateway_id', '=', id)]"
+                    options="{'no_create': True}"
+                />
             </xpath>
             <notebook position="inside">
                 <page
@@ -123,6 +203,17 @@
                                 invisible="whatsapp_web_connected"
                                 class="text-danger ms-2"
                             >Disconnected</span>
+                        </div>
+                        <div>
+                            <strong>Initial Sync:</strong>
+                            <span
+                                invisible="not whatsapp_web_initial_sync_done"
+                                class="text-success ms-2"
+                            >Completed</span>
+                            <span
+                                invisible="whatsapp_web_initial_sync_done"
+                                class="text-warning ms-2"
+                            >Not Done</span>
                         </div>
                     </div>
                 </page>

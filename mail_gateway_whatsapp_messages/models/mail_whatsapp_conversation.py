@@ -142,7 +142,7 @@ class MailWhatsappConversation(models.Model):
             "domain": [
                 ("model", "=", "discuss.channel"),
                 ("res_id", "=", self.channel_id.id),
-                ("gateway_type", "=", "whatsapp"),
+                ("gateway_type", "in", ("whatsapp", "whatsapp_web")),
             ],
             "context": dict(
                 self.env.context,
@@ -228,7 +228,7 @@ class MailWhatsappConversation(models.Model):
                     FROM mail_message ms
                     WHERE ms.model = 'discuss.channel'
                       AND ms.res_id = dc.id
-                      AND ms.gateway_type = 'whatsapp'
+                      AND ms.gateway_type IN ('whatsapp', 'whatsapp_web')
                     ORDER BY ms.date DESC
                     LIMIT 1
                 ) lm ON TRUE
@@ -239,7 +239,7 @@ class MailWhatsappConversation(models.Model):
                     FROM mail_message ms
                     WHERE ms.model = 'discuss.channel'
                       AND ms.res_id = dc.id
-                      AND ms.gateway_type = 'whatsapp'
+                      AND ms.gateway_type IN ('whatsapp', 'whatsapp_web')
                 ) mc ON TRUE
                 LEFT JOIN LATERAL (
                     SELECT rp2.user_id AS user_id
@@ -256,7 +256,7 @@ class MailWhatsappConversation(models.Model):
                       AND rp3.phone_sanitized = '+' || dc.gateway_channel_token
                     LIMIT 1
                 ) contact_match ON TRUE
-                WHERE gw.gateway_type = 'whatsapp'
+                WHERE gw.gateway_type IN ('whatsapp', 'whatsapp_web')
                   AND dc.channel_type = 'gateway'
             )
         """)

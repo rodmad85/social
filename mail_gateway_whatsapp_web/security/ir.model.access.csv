@@ -1,2 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_mail_gateway_whatsapp_web_qr_wizard,access.mail.gateway.whatsapp.web.qr.wizard,model_whatsapp_web_qr_wizard,base.group_user,1,1,1,0
+access_whatsapp_assign_conversation_wizard_web,access.whatsapp.assign.conversation.wizard.web,model_whatsapp_assign_conversation_wizard_web,base.group_user,1,1,1,0
+access_discuss_channel_transfer_wizard_web,access.discuss.channel.transfer.wizard.web,model_discuss_channel_transfer_wizard_web,base.group_user,1,1,1,0

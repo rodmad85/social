@@ -2,10 +2,13 @@
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
 import base64
+import logging
 
 from odoo import api, fields, models
 
 from odoo.addons.mail.tools.discuss import Store
+
+_logger = logging.getLogger(__name__)
 
 
 class MailChannel(models.Model):
@@ -83,6 +86,19 @@ class MailChannel(models.Model):
             ).send_gateway()
         return message
 
+    def _notify_thread_by_email(self, message, recipients_data, msg_vals=False,
+                                **kwargs):
+        # Gateway channels (e.g. WhatsApp Web) send messages through the
+        # gateway, not by email.  Skip Odoo core's email notification so that
+        # recipients without an email address (e.g. a WhatsApp contact like
+        # "Jhenyfer") do not trigger "An error occurred while sending an
+        # email" failures when a message is posted on the channel.
+        if self.channel_type == "gateway":
+            return True
+        return super()._notify_thread_by_email(
+            message, recipients_data, msg_vals=msg_vals, **kwargs
+        )
+
     def _message_update_content(
         self,
         message,
@@ -104,4 +120,49 @@ class MailChannel(models.Model):
             self.env[
                 f"mail.gateway.{self.gateway_id.gateway_type}"
             ]._update_content_after_hook(self, message)
+            # Sync the edit to WhatsApp via the gateway service.
+            gateway = self.gateway_id
+            if gateway and gateway.gateway_type == "whatsapp_web":
+                for notification in message.gateway_notification_ids:
+                    gw_msg_id = notification.gateway_message_id
+                    if gw_msg_id:
+                        try:
+                            self.env[
+                                "mail.gateway.whatsapp_web"
+                            ]._edit_message(
+                                gateway, self, gw_msg_id, body or ""
+                            )
+                        except Exception as exc:
+                            _logger.warning(
+                                "Failed to sync message edit to WhatsApp %s: %s",
+                                gw_msg_id, exc,
+                            )
+        return res
+
+    def _message_delete_content(self, message):
+        """Called when a message is being deleted from the chatter.
+
+        Sync the deletion to WhatsApp (revoke for everyone) when the message
+        belongs to a gateway channel.
+        """
+        res = super()._message_delete_content(message) if hasattr(
+            super(), "_message_delete_content"
+        ) else True
+        if self.channel_type == "gateway" and message.gateway_notification_ids:
+            gateway = self.gateway_id
+            if gateway and gateway.gateway_type == "whatsapp_web":
+                for notification in message.gateway_notification_ids:
+                    gw_msg_id = notification.gateway_message_id
+                    if gw_msg_id:
+                        try:
+                            self.env[
+                                "mail.gateway.whatsapp_web"
+                            ]._revoke_message(
+                                gateway, self, gw_msg_id
+                            )
+                        except Exception as exc:
+                            _logger.warning(
+                                "Failed to sync message revoke to WhatsApp %s: %s",
+                                gw_msg_id, exc,
+                            )
         return res

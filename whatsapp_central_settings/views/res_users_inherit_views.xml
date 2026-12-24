@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_users_form_inherit_wa_gateway" model="ir.ui.view">
+        <field name="name">res.users.form.inherit.wa.gateway</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="WhatsApp Gateway">
+                    <group>
+                        <field name="wa_message_gateway_id"/>
+                        <field name="wa_call_gateway_id"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

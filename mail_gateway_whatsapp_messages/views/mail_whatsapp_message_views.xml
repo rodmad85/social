@@ -140,6 +140,13 @@
                                     </span>
                                 </div>
                                 <div class="o_whatsapp_body"><field name="body"/></div>
+                                <div t-if="record.reaction_ids" class="o_whatsapp_reactions d-flex align-items-center gap-2 mt-2">
+                                    <t t-foreach="record.reaction_ids" t-as="reaction">
+                                        <span t-attf-class="o_whatsapp_reaction small me-1 fw-bold" t-att-title="reaction.content">
+                                            <t t-esc="reaction.content"/>
+                                        </span>
+                                    </t>
+                                </div>
                             </div>
                         </div>
                     </t>
@@ -272,7 +279,7 @@
         <field name="res_model">mail.message</field>
         <field name="view_mode">kanban,list,form,pivot</field>
         <field name="search_view_id" ref="mail_whatsapp_message_search_view" />
-        <field name="domain">[('gateway_type', '=', 'whatsapp')]</field>
+        <field name="domain">[('gateway_type', 'in', ('whatsapp', 'whatsapp_web'))]</field>
         <field name="context">{
             "search_default_group_contact": True,
         }</field>

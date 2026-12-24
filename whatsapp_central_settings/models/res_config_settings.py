@@ -510,6 +510,46 @@ class ResConfigSettings(models.TransientModel):
             for g in gateways
         ]
 
+    # -------------------------------------------------------------------------
+    # Gateway por usuário
+    # -------------------------------------------------------------------------
+
+    @api.model
+    def get_user_message_gateway(self, user=None):
+        """Retorna o gateway de envio de mensagens do usuário.
+
+        Se o usuário tiver um gateway configurado em
+        ``res.users.wa_message_gateway_id``, retorna esse gateway.
+        Caso contrário, retorna o gateway ativo configurado nas Definições
+        do WhatsApp Central (configuração global).
+
+        :param user: registro de ``res.users`` (default: usuário atual)
+        :return: registro de ``mail.gateway`` ou ``False``
+        """
+        user = user or self.env.user
+        if user.wa_message_gateway_id:
+            return user.wa_message_gateway_id
+        return self.get_active_gateway()
+
+    @api.model
+    def get_user_call_gateway(self, user=None):
+        """Retorna o gateway de chamadas do usuário.
+
+        Se o usuário tiver um gateway configurado em
+        ``res.users.wa_call_gateway_id``, retorna esse gateway.
+        Caso contrário, retorna o gateway ativo configurado nas Definições
+        do WhatsApp Central (configuração global).
+
+        Apenas gateways do tipo ``whatsapp`` (API Oficial) suportam chamadas.
+
+        :param user: registro de ``res.users`` (default: usuário atual)
+        :return: registro de ``mail.gateway`` ou ``False``
+        """
+        user = user or self.env.user
+        if user.wa_call_gateway_id:
+            return user.wa_call_gateway_id
+        return self.get_active_gateway()
+
     @api.model
     def change_message_gateway(self, message_id, target_gateway_type):
         """Altera o gateway_type de uma mensagem individual."""

@@ -8,6 +8,13 @@
         <field name="arch" type="xml">
             <form string="WhatsApp Web QR Code">
                 <field name="state" invisible="1" />
+                <group name="gateway_group" string="Gateway">
+                    <field
+                        name="gateway_id"
+                        domain="[('gateway_type', '=', 'whatsapp_web')]"
+                        options="{'no_create': True}"
+                    />
+                </group>
                 <div class="text-center" style="padding: 20px;">
                     <h3>Scan QR Code with WhatsApp</h3>
                     <p

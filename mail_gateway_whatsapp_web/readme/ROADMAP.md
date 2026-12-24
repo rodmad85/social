@@ -5,14 +5,17 @@ Planned Features
 ----------------
 
 ### v18.0.2.0.0
+- [x] Canal individual por contato não cadastrado (substitui "Não Atribuídos")
+- [x] Canais para grupos do WhatsApp
+- [x] Recurso de apagar mensagens recebidas por gateway
 - [ ] Support for WhatsApp Business features (catalogs, flows)
-- [ ] Message reactions support
+- [x] Message reactions support
 - [ ] Poll messages support
 - [ ] Improved media handling (progress, thumbnails)
 - [ ] Multi-device support (WhatsApp Web multi-device beta)
 
 ### v18.0.3.0.0
-- [ ] Group chat support
+- [x] Group chat support
 - [ ] Broadcast lists
 - [ ] Message scheduling
 - [ ] Auto-reply / Away messages

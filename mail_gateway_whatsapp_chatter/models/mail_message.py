@@ -15,7 +15,7 @@ class MailMessage(models.Model):
         current_partner = self.env.user.partner_id
         for msg in self:
             if (
-                msg.gateway_type == "whatsapp"
+                msg.gateway_type in ("whatsapp", "whatsapp_web")
                 and msg.author_id
                 and msg.author_id != current_partner
             ):
@@ -27,7 +27,7 @@ class MailMessage(models.Model):
         result = super()._to_store(store, fields=fields, **kwargs)
         for record in self:
             store.add(record, {"gateway_type": record.gateway_type})
-            if record.gateway_type == "whatsapp":
+            if record.gateway_type in ("whatsapp", "whatsapp_web"):
                 status = False
                 notification = record.gateway_notification_ids[:1]
                 if notification:
@@ -36,7 +36,7 @@ class MailMessage(models.Model):
         return result
 
     def _send_to_gateway_thread(self, gateway_channel_id):
-        if gateway_channel_id.gateway_id.gateway_type != "whatsapp":
+        if gateway_channel_id.gateway_id.gateway_type not in ("whatsapp", "whatsapp_web"):
             return super()._send_to_gateway_thread(gateway_channel_id)
         gateway = gateway_channel_id.gateway_id
         partner = gateway_channel_id.partner_id
@@ -213,7 +213,7 @@ class MailThread(models.AbstractModel):
                 link
                 and link.channel_id
                 and link.channel_id.message_ids.filtered(
-                    lambda m: m.gateway_type == "whatsapp"
+                    lambda m: m.gateway_type in ("whatsapp", "whatsapp_web")
                 )
             )
             store.add(
@@ -231,7 +231,7 @@ class MailThread(models.AbstractModel):
                 gateway = (
                     self.env["mail.gateway"]
                     .sudo()
-                    .search([("gateway_type", "=", "whatsapp")], limit=1)
+                    .search([("gateway_type", "in", ("whatsapp", "whatsapp_web"))], limit=1)
                 )
                 if gateway:
                     phone = partner.mobile or partner.phone

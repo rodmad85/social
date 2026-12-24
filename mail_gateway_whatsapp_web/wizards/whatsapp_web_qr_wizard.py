@@ -14,7 +14,12 @@ class WhatsAppWebQRWizard(models.TransientModel):
 
     qr_code = fields.Text("QR Code", readonly=True)
     qr_code_image = fields.Binary("QR Code Image", compute="_compute_qr_code_image")
-    gateway_id = fields.Many2one("mail.gateway", readonly=True)
+    gateway_id = fields.Many2one(
+        "mail.gateway",
+        string="Gateway",
+        domain="[('gateway_type', '=', 'whatsapp_web')]",
+        help="Selecione o gateway do WhatsApp Web a ser configurado.",
+    )
     state = fields.Selection(
         [
             ("waiting", "Waiting for Scan"),

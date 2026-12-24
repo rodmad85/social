@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="whatsapp_contact_list_wizard_view_form" model="ir.ui.view">
+        <field name="name">whatsapp.contact.list.wizard.form</field>
+        <field name="model">whatsapp.contact.list.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Lista de Contatos WhatsApp">
+                <header>
+                    <button name="action_search" string="Buscar" type="object" class="btn-primary"/>
+                    <button name="action_open_partner" string="Abrir Contato" type="object" class="btn-success"/>
+                    <button string="Fechar" class="btn-secondary" special="cancel"/>
+                </header>
+                <sheet>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <field name="search_term" placeholder="Buscar por nome ou telefone..." class="form-control"/>
+                        </div>
+                        <div class="col-md-6">
+                            <field name="gateway_id" class="form-control" 
+                                domain="[('gateway_type', '=', 'whatsapp_web')]"/>
+                        </div>
+                    </div>
+                    <field name="contact_ids" nolabel="1">
+                        <list create="false" delete="false" editable="bottom">
+                            <field name="selected" string="Sel." widget="boolean_toggle"/>
+                            <field name="name" string="Nome"/>
+                            <field name="phone" string="Telefone"/>
+                            <field name="gateway_name" string="Gateway(s)" readonly="1"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_whatsapp_contact_list_wizard" model="ir.actions.act_window">
+        <field name="name">Contatos WhatsApp</field>
+        <field name="res_model">whatsapp.contact.list.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

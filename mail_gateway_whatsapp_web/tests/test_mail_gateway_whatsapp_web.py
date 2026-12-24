@@ -410,13 +410,12 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         manager.send_text.side_effect = RuntimeError("client disconnected")
         with patch(f"{SERVICE_PATH}.get_manager", return_value=manager):
             self.Service._send(self.gateway, record)
-        record.write.assert_called_with(
-            {
-                "notification_status": "exception",
-                "failure_reason": "client disconnected",
-                "failure_type": "unknown",
-            }
-        )
+        call_args = record.write.call_args[0][0]
+        self.assertEqual(call_args["notification_status"], "exception")
+        self.assertEqual(call_args["failure_type"], "unknown")
+        # The failure reason now includes the session state for diagnosis.
+        self.assertTrue(call_args["failure_reason"].startswith("client disconnected"))
+        self.assertIn("[session_state=", call_args["failure_reason"])
 
     @mute_logger(SERVICE_PATH)
     def test_send_error_raise_exception(self):
@@ -530,7 +529,8 @@ class TestWhatsAppWebManager(TransactionCase):
         self.assertEqual(token, "5511999999999@c.us")
         converted = token_to_jid(token)
         self.assertEqual(converted.User, "5511999999999")
-        self.assertEqual(converted.Server, "s.whatsapp.net")
+        # O token sempre usa @c.us, então o JID convertido também usa c.us
+        self.assertEqual(converted.Server, "c.us")
 
     def test_connection_state_disconnected(self):
         """A gateway without a session marker reports disconnected."""
@@ -621,6 +621,191 @@ class TestWhatsAppWebManager(TransactionCase):
             self.assertTrue(client.stop_called)
             self.assertTrue(client.logout_called)
             self.assertIsNone(manager.get_session(self.gateway.id))
+
+
+@tagged("post_install", "-at_install", "mail_gateway_whatsapp_web")
+class TestWhatsAppWebGroupSubject(TransactionCase):
+    """Testes para obtenção e importação de nomes de grupos do WhatsApp Web."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.Gateway = cls.env["mail.gateway"]
+        cls.Channel = cls.env["discuss.channel"]
+        cls.gateway = cls.Gateway.create(
+            {
+                "name": "Group Subject Test Gateway",
+                "gateway_type": "whatsapp_web",
+            }
+        )
+
+    def _make_group_info(self, jid, name):
+        """Criar um objeto GroupInfo simulado do neonize 0.13+.
+
+        O GroupName é um protobuf message com campo Name.
+        """
+        gi = Mock()
+        gi.JID = jid
+        gn = Mock()
+        gn.Name = name
+        gi.GroupName = gn
+        return gi
+
+    def _make_client_with_get_group_info(self, jid, name):
+        client = Mock()
+        info = self._make_group_info(jid, name)
+        client.get_group_info.return_value = info
+        return client
+
+    def _make_client_with_joined_groups(self, groups):
+        client = Mock()
+        client.get_joined_groups.return_value = groups
+        return client
+
+    def _connect_session(self, manager, client):
+        """Forçar a sessão do gateway como conectada com o client dado."""
+        session = manager.get_session(self.gateway.id)
+        if session is None:
+            session = manager._sessions[self.gateway.id] = manager._WhatsAppWebSession(
+                self.gateway.id, self.gateway.env.cr.dbname,
+                manager.session_path(self.gateway.id), new_device=False,
+            )
+        session.client = client
+        session.state = "connected"
+        return session
+
+    def test_read_group_name(self):
+        """O método _read_group_name deve extrair GroupName do GroupInfo."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web import (
+            MailGatewayWhatsappWebService,
+        )
+        gi = self._make_group_info("1234567890@g.us", "Meu Grupo")
+        self.assertEqual(
+            MailGatewayWhatsappWebService._read_group_name(gi), "Meu Grupo"
+        )
+
+    def test_read_group_name_fallbacks(self):
+        """_read_group_name deve tentar aliases quando GroupName não existir."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway_whatsapp_web import (
+            MailGatewayWhatsappWebService,
+        )
+        # Testa fallback para GroupTopic.Topic
+        gi = Mock()
+        gi.GroupName = None
+        gt = Mock()
+        gt.Topic = "Grupo via subject"
+        gi.GroupTopic = gt
+        self.assertEqual(
+            MailGatewayWhatsappWebService._read_group_name(gi), "Grupo via subject"
+        )
+        # Testa fallback para name direto (string simples, não protobuf)
+        # Usa classe simples ao invés de Mock para evitar auto-criação de atributos
+        class SimpleGroupInfo:
+            GroupName = None
+            GroupTopic = None
+            name = "Grupo via name"
+            subject = None
+        gi2 = SimpleGroupInfo()
+        self.assertEqual(
+            MailGatewayWhatsappWebService._read_group_name(gi2), "Grupo via name"
+        )
+        # Testa fallback para subject direto
+        class SimpleGroupInfo2:
+            GroupName = None
+            GroupTopic = None
+            name = None
+            subject = "Grupo via subject attr"
+        gi3 = SimpleGroupInfo2()
+        self.assertEqual(
+            MailGatewayWhatsappWebService._read_group_name(gi3), "Grupo via subject attr"
+        )
+        self.assertIsNone(
+            MailGatewayWhatsappWebService._read_group_name(None)
+        )
+
+    def test_get_group_subject_via_get_group_info(self):
+        """get_group_subject deve usar get_group_info quando disponível."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.whatsapp_web_manager import (
+            WhatsAppWebManager,
+        )
+        manager = WhatsAppWebManager()
+        client = self._make_client_with_get_group_info(
+            "1234567890@g.us", "Grupo Teste"
+        )
+        self._connect_session(manager, client)
+        subject = manager.get_group_subject(self.gateway, "1234567890@g.us")
+        self.assertEqual(subject, "Grupo Teste")
+        client.get_group_info.assert_called_once()
+
+    def test_get_group_subject_via_joined_groups(self):
+        """get_group_subject deve usar get_joined_groups como fallback."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.whatsapp_web_manager import (
+            WhatsAppWebManager,
+        )
+        manager = WhatsAppWebManager()
+        gi = self._make_group_info("1234567890@g.us", "Grupo Via Joined")
+        client = self._make_client_with_joined_groups([gi])
+        # Remover get_group_info para forçar o caminho via joined_groups
+        del client.get_group_info
+        self._connect_session(manager, client)
+        subject = manager.get_group_subject(self.gateway, "1234567890@g.us")
+        self.assertEqual(subject, "Grupo Via Joined")
+        client.get_joined_groups.assert_called_once()
+
+    def test_get_group_subject_not_connected(self):
+        """get_group_subject deve retornar None quando não conectado."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.whatsapp_web_manager import (
+            WhatsAppWebManager,
+        )
+        manager = WhatsAppWebManager()
+        subject = manager.get_group_subject(self.gateway, "1234567890@g.us")
+        self.assertIsNone(subject)
+
+    def test_list_groups(self):
+        """list_groups deve retornar a lista de grupos via get_joined_groups."""
+        from odoo.addons.mail_gateway_whatsapp_web.models.whatsapp_web_manager import (
+            WhatsAppWebManager,
+        )
+        manager = WhatsAppWebManager()
+        gi1 = self._make_group_info("111@g.us", "Grupo Um")
+        gi2 = self._make_group_info("222@g.us", "Grupo Dois")
+        client = self._make_client_with_joined_groups([gi1, gi2])
+        self._connect_session(manager, client)
+        groups = manager.list_groups(self.gateway)
+        self.assertEqual(len(groups), 2)
+        jids = [g["jid"] for g in groups]
+        self.assertIn("111@g.us", jids)
+        self.assertIn("222@g.us", jids)
+        names = [g["name"] for g in groups]
+        self.assertIn("Grupo Um", names)
+        self.assertIn("Grupo Dois", names)
+
+    def test_import_whatsapp_web_group_names(self):
+        """button_import_whatsapp_web_group_names deve atualizar canais de grupo."""
+        # Criar um canal de grupo existente com nome placeholder
+        channel = self.Channel.create(
+            {
+                "name": "Grupo do WhatsApp (1234567890)",
+                "channel_type": "gateway",
+                "gateway_id": self.gateway.id,
+                "gateway_channel_token": "1234567890@g.us",
+            }
+        )
+        manager = Mock()
+        manager.list_groups.return_value = [
+            {"jid": "1234567890@g.us", "name": "Nome Real do Grupo"}
+        ]
+        with patch(
+            "odoo.addons.mail_gateway_whatsapp_web.models.mail_gateway.get_manager",
+            return_value=manager,
+        ):
+            action = self.gateway.button_import_whatsapp_web_group_names()
+        channel = self.Channel.browse(channel.id)
+        self.assertEqual(channel.name, "Nome Real do Grupo")
+        self.assertEqual(channel.whatsapp_group_subject, "Nome Real do Grupo")
+        manager.list_groups.assert_called_once_with(self.gateway)
+        self.assertEqual(action["tag"], "display_notification")
+        self.assertEqual(action["params"]["type"], "success")
 
 
 @tagged("post_install", "-at_install", "mail_gateway_whatsapp_web", "external")

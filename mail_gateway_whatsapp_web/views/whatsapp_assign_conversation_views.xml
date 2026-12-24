@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Madooit
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record model="ir.ui.view" id="whatsapp_assign_conversation_wizard_web_form">
+        <field name="name">Assign WhatsApp Web Conversation Wizard</field>
+        <field name="model">whatsapp.assign.conversation.wizard.web</field>
+        <field name="arch" type="xml">
+            <form string="Atribuir Conversa">
+                <group>
+                    <field name="user_id"/>
+                    <field name="conversation_ids" widget="many2many_tags" readonly="1"/>
+                </group>
+                <footer>
+                    <button name="action_assign" type="object" string="Atribuir" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-default" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <act_window
+        id="action_whatsapp_assign_conversation_web"
+        name="Atribuir Conversa WhatsApp Web"
+        res_model="whatsapp.assign.conversation.wizard.web"
+        view_mode="form"
+        target="new"
+    />
+</odoo>

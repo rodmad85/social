@@ -13,7 +13,7 @@ class MailThread(models.AbstractModel):
         gateway = (
             self.env["mail.gateway"]
             .sudo()
-            .search([("gateway_type", "=", "whatsapp")], limit=1)
+            .search([("gateway_type", "in", ("whatsapp", "whatsapp_web"))], limit=1)
         )
         if not gateway:
             return partners

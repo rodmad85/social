@@ -18,6 +18,64 @@
         </field>
     </record>
 
+    <!-- Add gateway selection to the discuss.channel form (Integrations page) -->
+    <record model="ir.ui.view" id="discuss_channel_form_inherit_whatsapp_web">
+        <field name="name">discuss.channel.form (whatsapp_web gateway selection)</field>
+        <field name="model">discuss.channel</field>
+        <field name="inherit_id" ref="mail.discuss_channel_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='discuss_channel_integrations']" position="attributes">
+                <attribute name="invisible">0</attribute>
+                <attribute name="groups">base.group_user</attribute>
+            </xpath>
+            <xpath expr="//page[@name='discuss_channel_integrations']" position="inside">
+                <group
+                    string="Gateway"
+                    name="gateway_group"
+                    invisible="channel_type != 'gateway'"
+                >
+                    <field
+                        name="gateway_id"
+                        domain="[('gateway_type', 'in', ('whatsapp', 'whatsapp_web'))]"
+                        options="{'no_create': True}"
+                    />
+                    <field
+                        name="gateway_channel_token"
+                        readonly="1"
+                    />
+                    <field
+                        name="whatsapp_group_subject"
+                        string="Nome do Grupo do WhatsApp"
+                        help="Subject do grupo do WhatsApp. Pode ser editado manualmente."
+                        invisible="channel_type != 'gateway' or not gateway_channel_token or not gateway_channel_token.endswith('@g.us')"
+                    />
+                    <button
+                        name="action_fetch_group_subject"
+                        string="Obter Subject do Grupo"
+                        type="object"
+                        invisible="channel_type != 'gateway' or not gateway_channel_token or not gateway_channel_token.endswith('@g.us')"
+                        class="btn-secondary oe_inline"
+                        confirm="Tentar obter o nome do grupo do WhatsApp via neonize?"
+                    />
+                    <button
+                        name="action_claim"
+                        string="Assumir Conversa"
+                        type="object"
+                        invisible="channel_type != 'gateway'"
+                        class="btn-secondary oe_inline"
+                    />
+                    <button
+                        name="action_open_transfer_wizard"
+                        string="Transferir Conversa"
+                        type="object"
+                        invisible="channel_type != 'gateway'"
+                        class="btn-secondary oe_inline"
+                    />
+                </group>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Add WhatsApp Web specific fields to list view -->
     <record model="ir.ui.view" id="mail_gateway_list_view_inherit">
         <field name="name">mail.gateway.list (whatsapp_web)</field>
@@ -41,5 +99,35 @@
                 />
             </xpath>
         </field>
+    </record>
+
+    <!-- Server action to delete a message received through a gateway. -->
+    <record model="ir.actions.server" id="action_delete_gateway_message">
+        <field name="name">Apagar Mensagem do WhatsApp Web</field>
+        <field name="model_id" ref="mail.model_mail_message" />
+        <field name="binding_model_id" ref="mail.model_mail_message" />
+        <field name="state">code</field>
+        <field name="code">action = records.action_delete_gateway_message()</field>
+    </record>
+
+    <!-- Scheduled action: auto-connect WhatsApp Web gateways on server start
+         and every 5 minutes afterwards. -->
+    <record model="ir.cron" id="ir_cron_auto_connect_whatsapp_web">
+        <field name="name">Auto-connect WhatsApp Web sessions</field>
+        <field name="model_id" ref="mail_gateway.model_mail_gateway" />
+        <field name="state">code</field>
+        <field name="code">model._cron_auto_connect_whatsapp_web()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+    </record>
+
+    <!-- Server action: import WhatsApp Web group names from the connected account. -->
+    <record model="ir.actions.server" id="action_import_whatsapp_web_group_names">
+        <field name="name">Importar Nomes dos Grupos do WhatsApp Web</field>
+        <field name="model_id" ref="mail_gateway.model_mail_gateway" />
+        <field name="binding_model_id" ref="mail_gateway.model_mail_gateway" />
+        <field name="binding_view_types">form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.button_import_whatsapp_web_group_names()</field>
     </record>
 </odoo>
