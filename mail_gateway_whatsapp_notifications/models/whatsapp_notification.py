@@ -191,7 +191,7 @@ class WhatsappNotification(models.Model):
             raise UserError(
                 self.env._("No WhatsApp gateway channel could be resolved.")
             )
-        return channel.with_context(
+        message = channel.with_context(
             whatsapp_template_id=template.id,
             **source_context,
         ).message_post(
@@ -199,6 +199,31 @@ class WhatsappNotification(models.Model):
             subtype_xmlid="mail.mt_comment",
             message_type="comment",
         )
+        self._raise_if_gateway_failed(message, channel)
+        return message
+
+    def _raise_if_gateway_failed(self, message, channel):
+        """Raise when the gateway delivery for ``message`` failed.
+
+        ``discuss.channel.message_post`` creates and sends the gateway
+        notification internally but swallows send exceptions, marking the
+        notification as failed instead. Without this check the scheduled
+        notification would be recorded as sent even though Meta rejected it.
+        """
+        if not message:
+            return
+        failed = message.gateway_notification_ids.filtered(
+            lambda notification: notification.gateway_channel_id == channel
+            and notification.notification_status in ("bounce", "exception", "canceled")
+        )
+        if failed:
+            reason = failed[0].failure_reason or failed[0].gateway_failure_reason
+            raise UserError(
+                self.env._(
+                    "WhatsApp delivery failed: %s",
+                    reason or self.env._("Unknown error"),
+                )
+            )
 
     def _handle_send_error(self, error):
         """Retry later, or give up after ``max_retries`` attempts."""
