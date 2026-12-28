@@ -2,7 +2,8 @@
 <!-- Copyright 2026 Madooit
      License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
 <odoo>
-    <record id="view_mail_whatsapp_web_template_tree" model="ir.ui.view">
+    <data>
+<record id="view_mail_whatsapp_web_template_tree" model="ir.ui.view">
         <field name="name">view.mail.whatsapp.web.template.tree</field>
         <field name="model">mail.whatsapp.template</field>
         <field name="arch" type="xml">
@@ -177,4 +178,5 @@
         <field name="domain">[('gateway_id', '=', active_id)]</field>
         <field name="context">{'default_gateway_id': active_id}</field>
     </record>
+</data>
 </odoo>

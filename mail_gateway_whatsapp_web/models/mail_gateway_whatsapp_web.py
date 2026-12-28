@@ -587,7 +587,9 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         for candidate in (norm_token, cus_token):
             chat_id = gateway._get_channel_id(candidate)
             if chat_id:
-                return gateway.env["discuss.channel"].browse(chat_id)
+                channel = gateway.env["discuss.channel"].browse(chat_id)
+                self._ensure_unassigned_user_member(gateway, channel)
+                return channel
 
         # 2. Fallback: any channel with the same token (possibly another
         #    gateway: Meta API or another WhatsApp Web instance).  Reuse the
@@ -610,6 +612,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             other_channel._broadcast(
                 other_channel.channel_member_ids.mapped("partner_id").ids
             )
+            self._ensure_unassigned_user_member(gateway, other_channel)
             return other_channel
 
         # 3. No channel exists yet: create a new one linked to this gateway.
@@ -621,6 +624,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             self._get_channel_vals(gateway, channel_token, update)
         )
         channel._broadcast(channel.channel_member_ids.mapped("partner_id").ids)
+        self._ensure_unassigned_user_member(gateway, channel)
         return channel
 
     def _is_registered_contact(self, gateway, author_id):
@@ -927,6 +931,58 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             )
             notification.mail_message_id._notify_message_notification_update()
 
+    def _ensure_unassigned_user_member(self, gateway, channel):
+        """Se o WhatsApp Central estiver configurado para atribuir mensagens
+        não atribuídas diretamente a um usuário, garante que esse usuário seja
+        membro do canal para enxergar a mensagem chegada.
+
+        Lê os parâmetros ``whatsapp_central_settings.wa_unassigned_action`` e
+        ``whatsapp_central_settings.wa_unassigned_user_id`` do
+        ``ir.config_parameter``.
+        """
+        try:
+            ICPSudo = self.env["ir.config_parameter"].sudo()
+            action = ICPSudo.get_param(
+                "whatsapp_central_settings.wa_unassigned_action"
+            ) or "list"
+            user_id = ICPSudo.get_param(
+                "whatsapp_central_settings.wa_unassigned_user_id"
+            )
+            user_id = int(user_id) if user_id else False
+        except Exception:
+            return
+
+        if action != "assign" or not user_id:
+            return
+
+        try:
+            user = self.env["res.users"].sudo().browse(user_id)
+            if not user.exists() or not user.partner_id:
+                return
+            already_member = channel.channel_member_ids.filtered(
+                lambda m: m.partner_id.id == user.partner_id.id
+            )
+            if already_member:
+                return
+            channel.sudo().write(
+                {
+                    "channel_member_ids": [
+                        (0, 0, {"partner_id": user.partner_id.id})
+                    ]
+                }
+            )
+            _logger.info(
+                "Usuário %s adicionado como membro do canal %s (auto-atribuição WhatsApp Central)",
+                user.login,
+                channel.id,
+            )
+        except Exception:
+            _logger.exception(
+                "Falha ao adicionar usuário %s ao canal %s (auto-atribuição)",
+                user_id,
+                channel.id,
+            )
+
     def _whatsapp_to_html(self, body):
         """Turn the text markers of an incoming body into html tags."""
         if not body:
@@ -1008,95 +1064,95 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             )
             return
 
-        if len(body) > 0 or attachments:
-            author = self._get_author(chat.gateway_id, value)
-            if author and author._name == "mail.guest":
-                chat = chat.with_user(self.env.ref("base.public_user").id).with_context(
-                    guest=author
-                )
-            timestamp = self._normalize_timestamp(message.get("timestamp", 0))
-            new_message = (
-                chat.sudo()
-                .with_context(no_gateway_notification=True)
-                .message_post(
-                    body=body,
-                    author_id=author and author._name == "res.partner" and author.id,
-                    gateway_type="whatsapp_web",
-                    date=datetime.fromtimestamp(timestamp),
-                    subtype_xmlid="mail.mt_comment",
-                    message_type="comment",
-                    attachments=attachments,
-                )
-            )
-            # Create a gateway notification for the incoming message so it can
-            # be identified and counted as a received message (e.g. in the
-            # Technical > Messages / mail.message menu).  The notification links
-            # the message to its gateway channel and stores the external WhatsApp
-            # message id.  send_gateway() must NOT be called: the message was
-            # already received and must not be re-sent.
-            self.env["mail.notification"].create(
-                {
-                    "mail_message_id": new_message.id,
-                    "gateway_channel_id": chat.id,
-                    "notification_type": "gateway",
-                    "gateway_type": "whatsapp_web",
-                    "gateway_message_id": gateway_message_id,
-                }
-            )
-            self._post_process_message(new_message, chat)
+        # Sempre registrar a mensagem recebida, mesmo quando o corpo está vazio
+        # (ex.: mensagens de dispositivo vinculado @lid, mensagens de sistema,
+        # notificações de entrega, etc.). O canal já foi criado acima.
+        if not body and not attachments:
+            body = Markup(
+                "<em>[Mensagem WhatsApp sem conteúdo visível "
+                "(tipo=%s)]</em>"
+            ) % (message.get("type") or "desconhecido")
 
-            # Replicate the incoming message to linked business records (chatter
-            # copy), so users with different gateway configurations can see the
-            # same conversation history on crm.lead, sale.order, etc.
-            self._post_to_linked_threads(new_message, chat)
+        author = self._get_author(chat.gateway_id, value)
+        if author and author._name == "mail.guest":
+            chat = chat.with_user(self.env.ref("base.public_user").id).with_context(
+                guest=author
+            )
+        timestamp = self._normalize_timestamp(message.get("timestamp", 0))
+        new_message = (
+            chat.sudo()
+            .with_context(no_gateway_notification=True)
+            .message_post(
+                body=body,
+                author_id=author and author._name == "res.partner" and author.id,
+                gateway_type="whatsapp_web",
+                date=datetime.fromtimestamp(timestamp),
+                subtype_xmlid="mail.mt_comment",
+                message_type="comment",
+                attachments=attachments,
+            )
+        )
+        # Create a gateway notification for the incoming message so it can
+        # be identified and counted as a received message (e.g. in the
+        # Technical > Messages / mail.message menu).  The notification links
+        # the message to its gateway channel and stores the external WhatsApp
+        # message id.  send_gateway() must NOT be called: the message was
+        # already received and must not be re-sent.
+        self.env["mail.notification"].create(
+            {
+                "mail_message_id": new_message.id,
+                "gateway_channel_id": chat.id,
+                "notification_type": "gateway",
+                "gateway_type": "whatsapp_web",
+                "gateway_message_id": gateway_message_id,
+            }
+        )
+        self._post_process_message(new_message, chat)
 
-            # Handle reply to message
-            quoted_msg = message.get("quotedMsg") or message.get("quoted_message")
-            if quoted_msg and quoted_msg.get("id"):
-                related_message = (
-                    self.env["mail.notification"]
-                    .search(
-                        [
-                            ("gateway_channel_id", "=", chat.id),
-                            ("gateway_message_id", "=", quoted_msg["id"]),
-                        ]
+        # Replicate the incoming message to linked business records (chatter
+        # copy), so users with different gateway configurations can see the
+        # same conversation history on crm.lead, sale.order, etc.
+        self._post_to_linked_threads(new_message, chat)
+
+        # Handle reply to message
+        quoted_msg = message.get("quotedMsg") or message.get("quoted_message")
+        if quoted_msg and quoted_msg.get("id"):
+            related_message = (
+                self.env["mail.notification"]
+                .search(
+                    [
+                        ("gateway_channel_id", "=", chat.id),
+                        ("gateway_message_id", "=", quoted_msg["id"]),
+                    ]
+                )
+                .mail_message_id
+            )
+            if related_message:
+                new_message.parent_id = related_message.id
+                if related_message.gateway_message_id:
+                    new_related_message = (
+                        self.env[related_message.gateway_message_id.model]
+                        .browse(related_message.gateway_message_id.res_id)
+                        .with_context(mail_gateway_sync_no_notify=True)
+                        .message_post(
+                            body=body,
+                            author_id=author
+                            and author._name == "res.partner"
+                            and author.id,
+                            gateway_type="whatsapp_web",
+                            date=datetime.fromtimestamp(timestamp),
+                            subtype_xmlid="mail.mt_comment",
+                            message_type="comment",
+                            attachments=attachments,
+                        )
                     )
-                    .mail_message_id
-                )
-                if related_message:
-                    new_message.parent_id = related_message.id
-                    if related_message.gateway_message_id:
-                        new_related_message = (
-                            self.env[related_message.gateway_message_id.model]
-                            .browse(related_message.gateway_message_id.res_id)
-                            .with_context(mail_gateway_sync_no_notify=True)
-                            .message_post(
-                                body=body,
-                                author_id=author
-                                and author._name == "res.partner"
-                                and author.id,
-                                gateway_type="whatsapp_web",
-                                date=datetime.fromtimestamp(timestamp),
-                                subtype_xmlid="mail.mt_comment",
-                                message_type="comment",
-                                attachments=attachments,
-                            )
-                        )
-                        self._post_process_reply(related_message)
-                        new_message.gateway_message_id = new_related_message
-                        gateway_thread_data = new_message.sudo().gateway_thread_data
-                        new_message._bus_send_store(
-                            new_message,
-                            {"gateway_thread_data": gateway_thread_data},
-                        )
-        else:
-            _logger.warning(
-                "Ignoring WhatsApp Web message %s from %s with no content "
-                "(type=%s)",
-                message.get("id"),
-                message.get("from"),
-                message.get("type"),
-            )
+                    self._post_process_reply(related_message)
+                    new_message.gateway_message_id = new_related_message
+                    gateway_thread_data = new_message.sudo().gateway_thread_data
+                    new_message._bus_send_store(
+                        new_message,
+                        {"gateway_thread_data": gateway_thread_data},
+                    )
 
     # ------------------------------------------------------------------
     # Outgoing messages

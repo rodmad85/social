@@ -2,7 +2,8 @@
 <!-- Copyright 2026 Madooit
      License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
 <odoo>
-    <!-- Add WhatsApp Web gateway type to the selection filter in search views -->
+    <data>
+<!-- Add WhatsApp Web gateway type to the selection filter in search views -->
     <record model="ir.ui.view" id="mail_gateway_search_view_inherit">
         <field name="name">mail.gateway.search (whatsapp_web)</field>
         <field name="model">mail.gateway</field>
@@ -130,4 +131,5 @@
         <field name="state">code</field>
         <field name="code">action = records.button_import_whatsapp_web_group_names()</field>
     </record>
+</data>
 </odoo>

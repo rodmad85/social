@@ -57,6 +57,7 @@ BlocklistEv = None
 BlocklistChangeEv = None
 IdentityChangeEv = None
 PictureEv = None
+HistorySyncEv = None
 build_jid = None
 _NEONIZE_IMPORT_ERROR = None
 _neonize_load_lock = threading.Lock()
@@ -71,6 +72,7 @@ def _load_neonize():
     global JoinedGroupEv, GroupInfoEv, PushNameEv
     global CallOfferEv, CallAcceptEv, CallTerminateEv, CallRejectEv
     global BlocklistEv, BlocklistChangeEv, IdentityChangeEv, PictureEv
+    global HistorySyncEv
     global build_jid, _NEONIZE_IMPORT_ERROR
 
     if (
@@ -80,6 +82,7 @@ def _load_neonize():
         and ReceiptEv is not None
         and MessageDeleteForMeEv is not None
         and ChatArchiveEv is not None
+        and HistorySyncEv is not None
     ):
         return
     with _neonize_load_lock:
@@ -90,6 +93,7 @@ def _load_neonize():
             and ReceiptEv is not None
             and MessageDeleteForMeEv is not None
             and ChatArchiveEv is not None
+            and HistorySyncEv is not None
         ):
             return
         try:
@@ -119,6 +123,7 @@ def _load_neonize():
                 BlocklistChangeEv as _BlocklistChangeEv,
                 IdentityChangeEv as _IdentityChangeEv,
                 PictureEv as _PictureEv,
+                HistorySyncEv as _HistorySyncEv,
             )
             from neonize.utils.jid import build_jid as _build_jid
         except ImportError as exc:
@@ -175,6 +180,8 @@ def _load_neonize():
             IdentityChangeEv = _IdentityChangeEv
         if PictureEv is None:
             PictureEv = _PictureEv
+        if HistorySyncEv is None:
+            HistorySyncEv = _HistorySyncEv
         build_jid = _build_jid
         _NEONIZE_IMPORT_ERROR = None
 
@@ -398,8 +405,10 @@ def jid_to_token(jid):
     """Convert a neonize JID into the token format used by Odoo channels.
 
     Converts @s.whatsapp.net to @c.us for consistency.
-    Does NOT convert @lid (Linked Device ID) because lid IDs are device
-    identifiers, not phone numbers.
+    For @lid (Linked Device ID) the user part is kept so the message can
+    still be routed to a channel.  The @lid server suffix is preserved so
+    the token remains unique per linked device, and downstream
+    ``_normalize_whatsapp_token`` will strip the server suffix when needed.
     """
     if jid is None:
         return ""
@@ -468,6 +477,13 @@ class WhatsAppWebManager:
     def __init__(self):
         self._sessions = {}
         self._lock = threading.RLock()
+        # Histórico assíncrono (neonize 0.14+): request_history_sync() é
+        # assíncrono e as mensagens chegam via HistorySyncEv. Usamos esses
+        # dicionários para que fetch_chat_history() possa aguardar as mensagens
+        # do evento antes de retornar.
+        self._history_lock = threading.Lock()
+        self._history_messages = {}   # jid_token -> list[dict] de mensagens
+        self._history_events = {}     # jid_token -> threading.Event
 
     @staticmethod
     def _require_neonize():
@@ -685,6 +701,21 @@ class WhatsAppWebManager:
                     session.gateway_id,
                 )
 
+        def on_history_sync(cli, event):
+            """Process HistorySync events from neonize 0.14/0.15.
+
+            The ``request_history_sync()`` call is asynchronous: the phone answers
+            with older messages via this event instead of returning them directly.
+            We parse the messages and post them to Odoo via _receive_update.
+            """
+            try:
+                self._dispatch_history_sync(session, cli, event)
+            except Exception:
+                _logger.exception(
+                    "Failed to process WhatsApp history sync for gateway %s",
+                    session.gateway_id,
+                )
+
         def on_receipt(cli, event):
             """Process delivery/read receipts from neonize 0.14.0.
 
@@ -890,6 +921,8 @@ class WhatsAppWebManager:
         client.event(DisconnectedEv)(on_disconnected)
         client.event(LoggedOutEv)(on_logged_out)
         client.event(MessageEv)(on_message)
+        if HistorySyncEv is not None:
+            client.event(HistorySyncEv)(on_history_sync)
         if ReceiptEv is not None:
             client.event(ReceiptEv)(on_receipt)
         if MessageDeleteForMeEv is not None:
@@ -1258,18 +1291,46 @@ class WhatsAppWebManager:
         return phone, jid
 
     def _persist_gateway(self, session, **vals):
-        try:
-            registry = odoo.modules.registry.Registry(session.dbname)
-            with registry.cursor() as cr:
-                env = api.Environment(cr, SUPERUSER_ID, {})
-                gateway = env["mail.gateway"].sudo().browse(session.gateway_id)
-                if gateway.exists():
-                    gateway.write(vals)
-        except Exception:
-            _logger.exception(
-                "Failed to persist WhatsApp Web state for gateway %s",
-                session.gateway_id,
-            )
+        """Persist gateway state with retry on serialization failure.
+
+        Concurrent updates to mail_gateway (e.g. connection check + initial
+        sync running in parallel) can raise
+        ``could not serialize access due to concurrent update``. We retry a few
+        times so the connection state is not silently lost.
+        """
+        import time as _time
+        last_exc = None
+        for attempt in range(3):
+            try:
+                registry = odoo.modules.registry.Registry(session.dbname)
+                with registry.cursor() as cr:
+                    env = api.Environment(cr, SUPERUSER_ID, {})
+                    gateway = env["mail.gateway"].sudo().browse(session.gateway_id)
+                    if gateway.exists():
+                        gateway.write(vals)
+                return
+            except Exception as exc:
+                last_exc = exc
+                msg = str(exc)
+                if "could not serialize access" in msg or "SERIALIZATION_FAILURE" in msg:
+                    _logger.warning(
+                        "Serialization failure persisting gateway %s (attempt %d/3), retrying: %s",
+                        session.gateway_id,
+                        attempt + 1,
+                        exc,
+                    )
+                    _time.sleep(0.3 * (attempt + 1))
+                    continue
+                _logger.exception(
+                    "Failed to persist WhatsApp Web state for gateway %s",
+                    session.gateway_id,
+                )
+                return
+        _logger.exception(
+            "Failed to persist WhatsApp Web state for gateway %s after 3 attempts: %s",
+            session.gateway_id,
+            last_exc,
+        )
 
     def _dispatch_incoming(self, session, client, event):
         registry = odoo.modules.registry.Registry(session.dbname)
@@ -1284,6 +1345,120 @@ class WhatsAppWebManager:
             # Commit para que as mensagens recebidas sejam persistidas e
             # fiquem visíveis imediatamente em outras sessões/workers do Odoo
             # (sem precisar reiniciar o servidor).
+            cr.commit()
+
+    def _dispatch_history_sync(self, session, client, event):
+        """Process a neonize HistorySync event and post messages to Odoo.
+
+        The ``request_history_sync()`` call is asynchronous: the phone answers
+        with older messages via this event instead of returning them directly.
+        We parse each message and post it to Odoo via ``_receive_update``.
+        """
+        registry = odoo.modules.registry.Registry(session.dbname)
+        with registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            gateway = env["mail.gateway"].sudo().browse(session.gateway_id)
+            if not gateway.exists() or gateway.gateway_type != "whatsapp_web":
+                return
+
+            data = getattr(event, "Data", None)
+            if data is None:
+                _logger.warning(
+                    "HistorySync event without Data for gateway %s",
+                    session.gateway_id,
+                )
+                return
+
+            sync_type = getattr(data, "SyncType", None) or getattr(data, "syncType", None)
+            _logger.info(
+                "HistorySync received for gateway %s, sync_type=%s",
+                session.gateway_id,
+                sync_type,
+            )
+
+            # Extrair a lista de mensagens (pode estar em diferentes atributos
+            # dependendo da versão do neonize)
+            messages = (
+                getattr(data, "Messages", None)
+                or getattr(data, "messages", None)
+                or getattr(data, "Message", None)
+                or []
+            )
+            if not messages:
+                _logger.info(
+                    "HistorySync event has no messages for gateway %s",
+                    session.gateway_id,
+                )
+                return
+
+            if not isinstance(messages, (list, tuple)):
+                messages = [messages]
+
+            parsed_count = 0
+            service = env["mail.gateway.whatsapp_web"].sudo()
+
+            # Coletar mensagens para waiters de fetch_chat_history (jid_token -> list)
+            history_by_chat = {}
+
+            for msg in messages:
+                try:
+                    info = getattr(msg, "Info", None)
+                    raw_message = getattr(msg, "Message", None)
+                    if info is None or raw_message is None:
+                        continue
+
+                    source = getattr(info, "MessageSource", None)
+                    if source is None:
+                        _logger.warning(
+                            "HistorySync message without MessageSource, skipping"
+                        )
+                        continue
+
+                    # Criar um evento sintético compatível com MessageEv para
+                    # reusar o fluxo existente de _receive_neonize_message.
+                    from types import SimpleNamespace
+
+                    synthetic_event = SimpleNamespace()
+                    synthetic_event.Info = info
+                    synthetic_event.Message = raw_message
+
+                    service._receive_neonize_message(
+                        gateway, synthetic_event, client=client
+                    )
+                    parsed_count += 1
+
+                    # Armazenar a mensagem parseada para eventuais waiters de
+                    # fetch_chat_history que estejam aguardando este chat.
+                    chat_jid = getattr(source, "Chat", None)
+                    if chat_jid:
+                        chat_token = jid_to_token(chat_jid)
+                        if chat_token:
+                            parsed = self._parse_history_message(msg)
+                            if parsed:
+                                history_by_chat.setdefault(chat_token, []).append(
+                                    parsed
+                                )
+                except Exception as exc:
+                    _logger.warning(
+                        "Failed to parse HistorySync message: %s", exc
+                    )
+
+            # Sinalizar os waiters de fetch_chat_history para os chats afetados.
+            if history_by_chat:
+                with self._history_lock:
+                    for chat_token, msgs in history_by_chat.items():
+                        self._history_messages.setdefault(chat_token, []).extend(
+                            msgs
+                        )
+                        event = self._history_events.get(chat_token)
+                        if event:
+                            event.set()
+
+            _logger.info(
+                "HistorySync processed %d messages for gateway %s",
+                parsed_count,
+                session.gateway_id,
+            )
             cr.commit()
 
     def ensure_session(self, gateway, fresh=False):
@@ -1448,7 +1623,12 @@ class WhatsAppWebManager:
                 self.stop_session(gateway.id, logout=False, delete_session=True)
                 session = self.ensure_session(gateway, fresh=True)
         else:
-            session = self.ensure_session(gateway)
+            # Quando não há sessão ativa, sempre iniciar um novo pareamento
+            # (fresh=True) para evitar reusar arquivos de sessão antigos ou
+            # corrompidos que podem fazer o primeiro QR code falhar.
+            # O segundo QR code funcionava porque o refresh=True forçava
+            # a limpeza dos arquivos de sessão.
+            session = self.ensure_session(gateway, fresh=True)
 
         with session.lock:
             previous_version = session.qr_version
@@ -1837,7 +2017,14 @@ class WhatsAppWebManager:
         return groups
 
     def send_text(self, gateway, token, body):
-        """Send a plain text WhatsApp message."""
+        """Send a plain text WhatsApp message.
+
+        Antes de enviar, valida se o número existe no WhatsApp via
+        ``is_on_whatsapp``. Se o ``send_message`` falhar com
+        ``unknown server c.us`` (contato não reconhecido pelo cliente
+        WhatsApp Web), tenta enviar usando apenas o número puro (sem
+        sufixo de servidor) como fallback.
+        """
         self._require_neonize()
         _logger.info(
             "Sending WhatsApp text to %s via gateway %s", token, gateway.id
@@ -1850,14 +2037,75 @@ class WhatsAppWebManager:
                 gateway.id,
             )
         jid = token_to_jid(token)
-        response = session.client.send_message(jid, body)
-        with session.lock:
-            _logger.info(
-                "WhatsApp session state after send: %s (gateway %s)",
-                session.state,
-                gateway.id,
+
+        # Extrair apenas o número (dígitos) para fallback e validação
+        phone_digits = re.sub(r"\D", "", token)
+
+        # Validar se o número existe no WhatsApp (quando possível)
+        try:
+            if hasattr(session.client, "is_on_whatsapp") and phone_digits:
+                check = session.client.is_on_whatsapp(phone_digits)
+                if check:
+                    status = getattr(check[0], "Status", None) or getattr(
+                        check[0], "status", None
+                    )
+                    _logger.info(
+                        "is_on_whatsapp(%s) = %s", phone_digits, status
+                    )
+        except Exception as exc:
+            _logger.debug(
+                "is_on_whatsapp falhou para %s: %s", phone_digits, exc
             )
-        return response
+
+        # Tentativa 1: enviar com JID completo (ex: 5511975776558@c.us)
+        try:
+            response = session.client.send_message(jid, body)
+            with session.lock:
+                _logger.info(
+                    "WhatsApp session state after send: %s (gateway %s)",
+                    session.state,
+                    gateway.id,
+                )
+            return response
+        except Exception as exc:
+            exc_str = str(exc)
+            if "unknown server" in exc_str:
+                _logger.warning(
+                    "send_message falhou com 'unknown server' para %s, "
+                    "tentando fallback com número puro %s",
+                    jid,
+                    phone_digits,
+                )
+                # Tentativa 2: enviar com número puro (sem @c.us)
+                try:
+                    response = session.client.send_message(
+                        phone_digits, body
+                    )
+                    with session.lock:
+                        _logger.info(
+                            "WhatsApp session state after send (fallback): %s "
+                            "(gateway %s)",
+                            session.state,
+                            gateway.id,
+                        )
+                    return response
+                except Exception as exc2:
+                    with session.lock:
+                        _logger.info(
+                            "WhatsApp session state after send failed: %s "
+                            "(gateway %s)",
+                            session.state,
+                            gateway.id,
+                        )
+                    raise exc2
+            # Re-lançar exceções não relacionadas a "unknown server"
+            with session.lock:
+                _logger.info(
+                    "WhatsApp session state after send failed: %s (gateway %s)",
+                    session.state,
+                    gateway.id,
+                )
+            raise
 
     def send_media(
         self,
@@ -2569,63 +2817,91 @@ class WhatsAppWebManager:
             if before_id:
                 before_msg_id = str(before_id)
 
-            # Chamar request_history_sync com limite máximo
-            # Montar parâmetros, excluindo before_msg_id se for None
-            params = dict(
-                from_me=False,
-                timestamp=int(time.time()),
-                count=limit,
-            )
-            if before_msg_id:
-                params['message_id'] = before_msg_id
-            _logger.info("Chamando request_history_sync com params: %s", params)
-            response = client.request_history_sync(
+            # Chamar request_history_sync com limite máximo.
+            # O neonize 0.14.0 exige message_id como argumento posicional
+            # obrigatório. Quando não há before_id, usamos uma string vazia
+            # para indicar "sem mensagem de referência" (busca as mais recentes).
+            # request_history_sync é ASSÍNCRONO: o retorno é apenas um
+            # SendResponse (ACK), sem as mensagens. As mensagens chegam depois
+            # via evento HistorySyncEv, tratado por _dispatch_history_sync, que
+            # armazena as mensagens em self._history_messages e sinaliza
+            # self._history_events[chat_token].
+            ref_message_id = before_msg_id if before_msg_id else ""
+            _logger.info(
+                "Chamando request_history_sync(jid=%s, message_id=%s, from_me=False, count=%s)",
                 jid,
-                **params,
+                ref_message_id,
+                limit,
             )
-            
-            # O response pode conter mensagens; tentar extraí-las
-            _logger.info("request_history_sync response: %s (tipo: %s)", response, type(response).__name__)
-            if response:
-                # Log all attributes of response for debugging
-                attrs = [a for a in dir(response) if not a.startswith("_")]
-                _logger.info("Response attributes: %s", attrs)
-            
-            if response and hasattr(response, 'messages') and response.messages:
-                _logger.info("response.messages tem %d itens", len(response.messages))
-                # Parse as mensagens, ignorando metadados como NameSetBy
-                parsed = []
-                for item in response.messages:
-                    try:
-                        # Log first item structure for debugging
-                        if len(parsed) == 0:
-                            item_attrs = [a for a in dir(item) if not a.startswith("_")]
-                            _logger.info("First message item attributes: %s", item_attrs)
-                            if hasattr(item, "Info"):
-                                info_attrs = [a for a in dir(item.Info) if not a.startswith("_")]
-                                _logger.info("First message Info attributes: %s", info_attrs)
-                            if hasattr(item, "Message"):
-                                msg_attrs = [a for a in dir(item.Message) if not a.startswith("_")]
-                                _logger.info("First message Message attributes: %s", msg_attrs)
-                        msg = self._parse_history_message(item)
-                        if msg:
-                            parsed.append(msg)
-                    except Exception as exc:
-                        _logger.warning("Erro ao parsear mensagem do histórico: %s", exc)
-                messages = parsed
+
+            # Registrar waiter para este chat antes de solicitar o histórico,
+            # para não perder o evento HistorySyncEv que chega de forma
+            # assíncrona.
+            waiter_event = threading.Event()
+            with self._history_lock:
+                self._history_events[channel_token] = waiter_event
+                self._history_messages.setdefault(channel_token, [])
+
+            try:
+                response = client.request_history_sync(
+                    jid,
+                    ref_message_id,
+                    from_me=False,
+                    timestamp=int(time.time()),
+                    count=limit,
+                )
+
                 _logger.info(
-                    "Obtidas %d mensagens via request_history_sync para %s",
+                    "request_history_sync response: %s (tipo: %s) - aguardando mensagens via HistorySyncEv",
+                    response,
+                    type(response).__name__,
+                )
+
+                # Aguardar as mensagens chegarem via HistorySyncEv (timeout: 30s)
+                wait_timeout = 30.0
+                got_event = waiter_event.wait(timeout=wait_timeout)
+                if not got_event:
+                    _logger.warning(
+                        "Timeout aguardando HistorySyncEv para %s após %ss",
+                        channel_token,
+                        wait_timeout,
+                    )
+
+                # Coletar mensagens armazenadas para este chat
+                with self._history_lock:
+                    messages = list(self._history_messages.get(channel_token, []))
+                    # Limitar ao limite solicitado
+                    if limit and len(messages) > limit:
+                        messages = messages[:limit]
+                    # Limpar o waiter após o uso
+                    self._history_messages.pop(channel_token, None)
+                    self._history_events.pop(channel_token, None)
+
+                _logger.info(
+                    "Obtidas %d mensagens via HistorySyncEv para %s",
                     len(messages),
                     channel_token,
                 )
-            else:
-                _logger.warning("response.messages vazio ou não existe")
-            # Se não houver mensagens parseáveis, continuar para o próximo método
-            
+                if messages:
+                    return messages
+
+            except Exception as exc:
+                _logger.exception(
+                    "request_history_sync falhou para %s: %s", channel_token, exc
+                )
+            finally:
+                # Garantir limpeza do waiter mesmo em caso de erro
+                with self._history_lock:
+                    self._history_messages.pop(channel_token, None)
+                    self._history_events.pop(channel_token, None)
+
         except Exception as exc:
             _logger.exception(
                 "request_history_sync falhou para %s: %s", channel_token, exc
             )
+
+        # Se não houver mensagens via HistorySyncEv, continuar para o
+        # próximo método (fallback para grupos).
 
         # Método 2: get_joined_groups + get_group_info (apenas para grupos)
         # Este método é acionado se request_history_sync não retornou mensagens

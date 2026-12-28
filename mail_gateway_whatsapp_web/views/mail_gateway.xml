@@ -2,7 +2,8 @@
 <!-- Copyright 2026 Madooit
      License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
 <odoo>
-    <record model="ir.ui.view" id="mail_gateway_form_view">
+    <data>
+<record model="ir.ui.view" id="mail_gateway_form_view">
         <field name="name">mail.gateway.form (in mail_gateway_whatsapp_web)</field>
         <field name="model">mail.gateway</field>
         <field name="inherit_id" ref="mail_gateway.mail_gateway_form_view" />
@@ -220,4 +221,5 @@
             </notebook>
         </field>
     </record>
+</data>
 </odoo>

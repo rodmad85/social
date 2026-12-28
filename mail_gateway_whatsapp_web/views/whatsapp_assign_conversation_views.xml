@@ -2,7 +2,8 @@
 <!-- Copyright 2026 Madooit
      License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
 <odoo>
-    <record model="ir.ui.view" id="whatsapp_assign_conversation_wizard_web_form">
+    <data>
+<record model="ir.ui.view" id="whatsapp_assign_conversation_wizard_web_form">
         <field name="name">Assign WhatsApp Web Conversation Wizard</field>
         <field name="model">whatsapp.assign.conversation.wizard.web</field>
         <field name="arch" type="xml">
@@ -25,4 +26,5 @@
         <field name="view_mode">form</field>
         <field name="target">new</field>
     </record>
+</data>
 </odoo>
