@@ -3,11 +3,8 @@
 
 import logging
 
-from odoo import api, SUPERUSER_ID
-
 _logger = logging.getLogger(__name__)
 
 
-def post_init_hook(cr, registry):
-    env = api.Environment(cr, SUPERUSER_ID, {})
+def post_init_hook(env):
     env["mail.gateway"].sudo().auto_connect_whatsapp_web_sessions()

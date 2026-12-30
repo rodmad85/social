@@ -47,9 +47,9 @@ class MailWhatsappConversation(models.Model):
             self.env.cr.execute(
                 """
                 INSERT INTO discuss_channel_member (
-                    partner_id, channel_id, new_message_separator, is_pinned
+                    partner_id, channel_id, new_message_separator
                 )
-                SELECT ru.partner_id, dc.id, 0, FALSE
+                SELECT ru.partner_id, dc.id, 0
                 FROM discuss_channel dc
                 JOIN res_users ru ON ru.id = %s
                 WHERE dc.channel_type = 'gateway'
@@ -57,9 +57,17 @@ class MailWhatsappConversation(models.Model):
                   AND NOT EXISTS (
                       SELECT 1
                       FROM discuss_channel_member dcm
+                      JOIN res_users ru2 ON ru2.partner_id = dcm.partner_id
+                      WHERE dcm.channel_id = dc.id
+                        AND ru2.active = True
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM discuss_channel_member dcm
                       WHERE dcm.channel_id = dc.id
                         AND dcm.partner_id = ru.partner_id
                   )
+                ON CONFLICT DO NOTHING
                 """,
                 (user_id,),
             )

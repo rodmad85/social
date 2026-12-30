@@ -36,6 +36,7 @@ e permanecem acessíveis mesmo quando os módulos de chamada do WhatsApp
         "tus_meta_wa_discuss",
     ],
     "data": [
+        "security/ir.model.access.csv",
         "views/res_config_settings_views.xml",
         "views/res_partner_inherit_views.xml",
         "views/res_users_inherit_views.xml",
