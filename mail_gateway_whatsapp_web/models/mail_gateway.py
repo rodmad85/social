@@ -58,6 +58,12 @@ class MailGateway(models.Model):
         compute="_compute_whatsapp_web_template_count",
         string="Template Count",
     )
+    whatsapp_web_push_name = fields.Char(
+        string="Nome Push (Exibição)",
+        help="Nome de exibição (push name) usado quando este gateway envia "
+        "mensagens pelo WhatsApp Web. Se vazio, usa o nome do próprio número "
+        "conectado no WhatsApp.",
+    )
 
     @api.depends("whatsapp_web_session_data")
     def _compute_whatsapp_web_connected(self):
@@ -429,6 +435,39 @@ class MailGateway(models.Model):
         """Auto-connect WhatsApp Web gateways periodically."""
         return self._auto_connect_whatsapp_web_sessions()
 
+    @api.model
+    def get_user_available_gateways(self, exclude_gateway_id=None):
+        """Retorna os gateways WhatsApp disponíveis para o usuário atual.
+
+        Usado pelo seletor de gateway no chatter/composer para permitir
+        ao usuário escolher um gateway diferente do utilizado na conversa.
+
+        :param exclude_gateway_id: ID do gateway a excluir (ex: o usado na
+            conversa atual)
+        :return: lista de dicionários {id, name, gateway_type, is_active}
+        """
+        Gateways = self.sudo()
+        gateways = Gateways.search(
+            [("gateway_type", "in", ("whatsapp", "whatsapp_web"))]
+        )
+        result = []
+        for g in gateways:
+            if exclude_gateway_id and g.id == exclude_gateway_id:
+                continue
+            # ``is_active`` é um campo definido pelo módulo
+            # ``whatsapp_central_settings``. Pode não existir se esse módulo
+            # não estiver instalado.
+            is_active = g.is_active if "is_active" in g._fields else True
+            result.append(
+                {
+                    "id": g.id,
+                    "name": g.name,
+                    "gateway_type": g.gateway_type,
+                    "is_active": is_active,
+                }
+            )
+        return result
+
     def button_fetch_whatsapp_web_history(self):
         """Buscar Histórico - Baixar mensagens antigas do WhatsApp Web.
 
@@ -528,13 +567,23 @@ class MailGateway(models.Model):
 
                 # Criar a mensagem no canal
                 try:
-                    # Preparar update payload similar ao _receive_neonize_message
+                    # Preparar update payload similar ao _receive_neonize_message.
+                    # Para mensagens enviadas por nós (fromMe), o contato do
+                    # canal é o destinatário (to), não o remetente (from).
+                    is_from_me = bool(msg.get("fromMe"))
+                    if is_from_me:
+                        contact_wa_id = msg.get("to") or msg.get("chat_token") or ""
+                        contact_name = (msg.get("to") or msg.get("chat_token") or "").split("@")[0]
+                    else:
+                        contact_wa_id = msg.get("from", "")
+                        contact_name = msg.get("from", "")
+
                     update = {
                         "messages": [msg],
                         "contacts": [{
-                            "wa_id": msg.get("from", ""),
+                            "wa_id": contact_wa_id,
                             "profile": {
-                                "name": msg.get("from", ""),
+                                "name": contact_name,
                             },
                         }],
                     }

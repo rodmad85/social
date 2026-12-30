@@ -506,6 +506,62 @@ class TestMailGatewayWhatsAppWeb(TransactionCase):
         self.assertTrue(message[-1].attachment_ids)
         self.assertEqual(message[-1].attachment_ids[0].name, "IMG1.jpg")
 
+    @mute_logger(SERVICE_PATH)
+    def test_receive_neonize_message_from_me_uses_contact_channel(self):
+        """Messages sent by us (IsFromMe) must land in the contact's channel,
+        not in a separate channel based on our own number."""
+        # 1. Contact sends us a message first → channel created with contact's token
+        event_in = self._build_event(
+            message_id="IN1", body="Oi", phone="5511999999999"
+        )
+        self.Service._receive_neonize_message(self.gateway, event_in)
+        contact_channel = self.env["discuss.channel"].search(
+            [
+                ("gateway_id", "=", self.gateway.id),
+                ("gateway_channel_token", "=", "5511999999999@c.us"),
+            ],
+            limit=1,
+        )
+        self.assertTrue(contact_channel, "Contact channel should exist")
+
+        # 2. We send a message to the contact (IsFromMe=True).
+        #    Chat is the contact (recipient), Sender is our own number.
+        event_out = self._build_event(
+            message_id="OUT1", body="Olá", phone="5511888888888"
+        )
+        # Override: Chat = contact (recipient), Sender = our own number, IsFromMe = True
+        event_out.Info.MessageSource.Chat.User = "5511999999999"
+        event_out.Info.MessageSource.Chat.Server = "s.whatsapp.net"
+        event_out.Info.MessageSource.Sender.User = "5511888888888"
+        event_out.Info.MessageSource.Sender.Server = "s.whatsapp.net"
+        event_out.Info.MessageSource.IsFromMe = True
+        event_out.Info.Pushname = "Me"
+        event_out.Message.conversation = "Olá"
+
+        self.Service._receive_neonize_message(self.gateway, event_out)
+
+        # Message should be posted on the SAME contact channel, not a separate one.
+        self.assertEqual(
+            len(contact_channel.message_ids),
+            2,
+            "Both messages should be on the contact channel",
+        )
+        out_message = contact_channel.message_ids.filtered(
+            lambda m: "Olá" in (m.body or "")
+        )
+        self.assertTrue(out_message, "Our sent message should be on contact channel")
+
+        # No separate channel should have been created for our own number.
+        own_channels = self.env["discuss.channel"].search(
+            [
+                ("gateway_id", "=", self.gateway.id),
+                ("gateway_channel_token", "=", "5511888888888@c.us"),
+            ]
+        )
+        self.assertFalse(
+            own_channels, "No separate channel should be created for our own number"
+        )
+
 
 @tagged("post_install", "-at_install", "mail_gateway_whatsapp_web")
 class TestWhatsAppWebManager(TransactionCase):

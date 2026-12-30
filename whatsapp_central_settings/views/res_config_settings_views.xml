@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <odoo>
+    <record id="action_whatsapp_web_gateway_list" model="ir.actions.act_window">
+        <field name="name">Gateways WhatsApp Web</field>
+        <field name="res_model">mail.gateway</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('gateway_type', '=', 'whatsapp_web')]</field>
+        <field name="context">{'default_gateway_type': 'whatsapp_web'}</field>
+    </record>
+
+    <record id="action_whatsapp_official_gateway_list" model="ir.actions.act_window">
+        <field name="name">Gateways API Oficial</field>
+        <field name="res_model">mail.gateway</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('gateway_type', '=', 'whatsapp')]</field>
+        <field name="context">{'default_gateway_type': 'whatsapp'}</field>
+    </record>
+
+    <record id="action_whatsapp_web_gateway_users" model="ir.actions.act_window">
+        <field name="name">Usuários por Gateway</field>
+        <field name="res_model">res.users</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('wa_message_gateway_id', '=', active_id)]</field>
+        <field name="context">{'default_wa_message_gateway_id': active_id}</field>
+    </record>
+
     <record id="res_config_settings_view_form_whatsapp_central" model="ir.ui.view">
-        <field
-            name="name"
-        >res.config.settings.view.form.inherit.whatsapp_central</field>
+        <field name="name">res.config.settings.view.form.inherit.whatsapp_central</field>
         <field name="model">res.config.settings</field>
         <field name="inherit_id" ref="base.res_config_settings_view_form" />
         <field name="arch" type="xml">
@@ -14,44 +36,105 @@
                     name="whatsapp_central_settings"
                     groups="base.group_system"
                 >
-                    <block title="Configurações do WhatsApp">
+                    <!-- =====================================================
+                         SEÇÃO: WhatsApp API Oficial (Meta Business)
+                         ===================================================== -->
+                    <block title="Whatsapp API Oficial (Meta Business)">
                         <div class="row mt16 o_settings_container">
-                            <!-- 0. Seleção do Gateway WhatsApp -->
                             <div class="col-12 col-lg-6 o_setting_box">
                                 <div class="o_setting_right_pane">
-                                    <label
-                                        for="wa_gateway_type"
-                                        string="Gateway WhatsApp"
-                                        class="o_light_label"
-                                    />
-                                    <field
-                                        name="wa_gateway_type"
-                                        widget="radio"
-                                        class="oe_inline"
+                                    <span
+                                        class="o_light_label o_form_label"
+                                    >Gateways API Oficial Cadastrados</span>
+                                    <button
+                                        name="%(whatsapp_central_settings.action_whatsapp_official_gateway_list)d"
+                                        type="action"
+                                        string="Ver Gateways API Oficial"
+                                        class="btn-primary oe_inline"
+                                        groups="base.group_system"
                                     />
                                     <div class="text-muted small mt-2">
-                                        <span invisible="wa_gateway_type != 'whatsapp'">
-                                            <strong
-                                        >API Oficial (Meta Business):</strong> Requer conta Meta Business,
-                                            número verificado e templates aprovados. Suporta chamadas de voz/vídeo.
-                                        </span>
-                                        <span
-                                            invisible="wa_gateway_type != 'whatsapp_web'"
-                                        >
-                                            <strong
-                                        >WhatsApp Web (QR Code):</strong> Conecta escaneando QR Code no celular.
-                                            Não requer conta Meta. <strong
-                                        >Não suporta chamadas.</strong>
-                                            Requer serviço Node.js (whatsapp-web.js) rodando separadamente.
-                                        </span>
+                                        Visualize e gerencie todos os gateways
+                                        do tipo WhatsApp API Oficial (Meta Business)
+                                        cadastrados no sistema.
                                     </div>
                                 </div>
                             </div>
+                            <div class="col-12 col-lg-6 o_setting_box">
+                                <div class="o_setting_right_pane">
+                                    <span
+                                        class="o_light_label o_form_label"
+                                    >Usuários por Gateway (API Oficial)</span>
+                                    <div class="text-muted small mt-2">
+                                        Configure o gateway preferido de cada
+                                        usuário em <strong>Definições &gt;
+                                        Usuários &gt; WhatsApp Gateway</strong>.
+                                    </div>
+                                    <button
+                                        name="action_view_official_users"
+                                        type="object"
+                                        string="Ver Usuários com API Oficial"
+                                        class="btn-primary oe_inline"
+                                        groups="base.group_system"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </block>
+
+                    <!-- =====================================================
+                         SEÇÃO: WhatsApp Web (QR Code)
+                         ===================================================== -->
+                    <block title="Whatsapp Web (QR Code)">
+                        <div class="row mt16 o_settings_container">
+                            <div class="col-12 col-lg-6 o_setting_box">
+                                <div class="o_setting_right_pane">
+                                    <span
+                                        class="o_light_label o_form_label"
+                                    >Gateways WhatsApp Web Cadastrados</span>
+                                    <button
+                                        name="%(whatsapp_central_settings.action_whatsapp_web_gateway_list)d"
+                                        type="action"
+                                        string="Ver Gateways WhatsApp Web"
+                                        class="btn-primary oe_inline"
+                                        groups="base.group_system"
+                                    />
+                                    <div class="text-muted small mt-2">
+                                        Visualize e gerencie todos os gateways
+                                        do tipo WhatsApp Web (QR Code)
+                                        cadastrados no sistema.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-lg-6 o_setting_box">
+                                <div class="o_setting_right_pane">
+                                    <span
+                                        class="o_light_label o_form_label"
+                                    >Usuários por Gateway (WhatsApp Web)</span>
+                                    <div class="text-muted small mt-2">
+                                        Configure o gateway preferido de cada
+                                        usuário em <strong>Definições &gt;
+                                        Usuários &gt; WhatsApp Gateway</strong>.
+                                    </div>
+                                    <button
+                                        name="action_view_web_users"
+                                        type="object"
+                                        string="Ver Usuários com WhatsApp Web"
+                                        class="btn-primary oe_inline"
+                                        groups="base.group_system"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </block>
+
+                    <!-- =====================================================
+                         SEÇÃO: Outras Configurações
+                         ===================================================== -->
+                    <block title="Outras Configurações">
+                        <div class="row mt16 o_settings_container">
                             <!-- 1. Recebimento de ligações — quem deverá receber -->
-                            <div
-                                class="col-12 col-lg-6 o_setting_box"
-                                invisible="wa_gateway_type == 'whatsapp_web'"
-                            >
+                            <div class="col-12 col-lg-6 o_setting_box">
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_receive_user_ids"
@@ -65,10 +148,7 @@
                                 </div>
                             </div>
                             <!-- 2. Efetuar ligações — quem pode efetuar -->
-                            <div
-                                class="col-12 col-lg-6 o_setting_box"
-                                invisible="wa_gateway_type == 'whatsapp_web'"
-                            >
+                            <div class="col-12 col-lg-6 o_setting_box">
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_make_user_ids"
@@ -82,10 +162,7 @@
                                 </div>
                             </div>
                             <!-- 2.1 Allowed Providers -->
-                            <div
-                                class="col-12 col-lg-6 o_setting_box"
-                                invisible="wa_gateway_type == 'whatsapp_web'"
-                            >
+                            <div class="col-12 col-lg-6 o_setting_box">
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_provider_user_ids"
@@ -99,10 +176,7 @@
                                 </div>
                             </div>
                             <!-- 2.2 Default Provider -->
-                            <div
-                                class="col-12 col-lg-6 o_setting_box"
-                                invisible="wa_gateway_type == 'whatsapp_web'"
-                            >
+                            <div class="col-12 col-lg-6 o_setting_box">
                                 <div class="o_setting_right_pane">
                                     <label
                                         for="wa_call_default_provider_user_ids"
@@ -170,30 +244,23 @@
                                     />
                                 </div>
                             </div>
-                            <!-- Aviso quando WhatsApp Web selecionado -->
-                            <div
-                                class="col-12"
-                                invisible="wa_gateway_type != 'whatsapp_web'"
-                            >
-                                <div class="alert alert-warning mt-3" role="alert">
-                                    <h5><i
-                                        class="fa fa-exclamation-triangle"
-                                    /> Atenção: WhatsApp Web selecionado</h5>
-                                    <ul class="mb-0">
-                                        <li><strong
-                                        >Chamadas de voz/vídeo não funcionam</strong> com WhatsApp Web. Use a API Oficial para chamadas.</li>
-                                        <li
-                                        >Requer serviço Node.js rodando (whatsapp-web.js). Veja documentação do módulo <code
-                                        >mail_gateway_whatsapp_web</code>.</li>
-                                        <li
-                                        >Configure a URL do serviço, token e webhook no Mail Gateway do tipo "WhatsApp Web".</li>
-                                        <li
-                                        >Templates de mensagem funcionam, mas botões de chamada não.</li>
-                                    </ul>
-                                </div>
-                            </div>
                         </div>
                     </block>
+
+                    <!-- Aviso de configuração mista -->
+                    <div class="col-12">
+                        <div class="alert alert-info mt-3" role="alert">
+                            <h5><i class="fa fa-info-circle"/> Configuração Mista por Usuário</h5>
+                            <p class="mb-0">
+                                Cada usuário pode ter um gateway diferente definido
+                                para envio de mensagens (WhatsApp API Oficial ou
+                                WhatsApp Web). A configuração é feita em
+                                <strong>Definições &gt; Usuários &gt; WhatsApp
+                                Gateway</strong> e é refletida automaticamente nas
+                                seções acima.
+                            </p>
+                        </div>
+                    </div>
                 </app>
             </xpath>
         </field>

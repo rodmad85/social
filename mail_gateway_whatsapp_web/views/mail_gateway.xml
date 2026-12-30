@@ -81,6 +81,7 @@
                     name="button_import_whatsapp_template_from_gateway"
                     string="Importar Templates de Outro Gateway"
                     invisible="gateway_type != 'whatsapp_web'"
+                    groups="base.group_system"
                     icon="fa-copy"
                     class="btn-secondary"
                     confirm="Isso vai copiar os templates do gateway de origem para este gateway como rascunhos. Continuar?"
@@ -148,6 +149,11 @@
                 <field
                     name="whatsapp_web_phone_number"
                     invisible="gateway_type != 'whatsapp_web' or not whatsapp_web_connected"
+                />
+                <field
+                    name="whatsapp_web_push_name"
+                    invisible="gateway_type != 'whatsapp_web'"
+                    help="Nome de exibição (push name) usado quando este gateway envia mensagens pelo WhatsApp Web. Se vazio, usa o nome do próprio número conectado no WhatsApp."
                 />
                 <field name="whatsapp_web_connected" invisible="1" />
                 <field

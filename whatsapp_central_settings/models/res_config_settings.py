@@ -129,6 +129,42 @@ class ResConfigSettings(models.TransientModel):
     )
 
     # -------------------------------------------------------------------------
+    # Ações para visualizar gateways e usuários (configuração mista)
+    # -------------------------------------------------------------------------
+
+    def action_view_official_users(self):
+        """Abre a lista de usuários que têm gateway API Oficial configurado."""
+        self.ensure_one()
+        official_gateway_ids = self.env["mail.gateway"].sudo().search(
+            [("gateway_type", "=", "whatsapp")]
+        ).ids
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Usuários com Gateway API Oficial",
+            "res_model": "res.users",
+            "view_mode": "list,form",
+            "domain": [("wa_message_gateway_id", "in", official_gateway_ids)],
+            "context": {"default_wa_message_gateway_id": False},
+            "target": "current",
+        }
+
+    def action_view_web_users(self):
+        """Abre a lista de usuários que têm gateway WhatsApp Web configurado."""
+        self.ensure_one()
+        web_gateway_ids = self.env["mail.gateway"].sudo().search(
+            [("gateway_type", "=", "whatsapp_web")]
+        ).ids
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Usuários com Gateway WhatsApp Web",
+            "res_model": "res.users",
+            "view_mode": "list,form",
+            "domain": [("wa_message_gateway_id", "in", web_gateway_ids)],
+            "context": {"default_wa_message_gateway_id": False},
+            "target": "current",
+        }
+
+    # -------------------------------------------------------------------------
     # get_values / set_values
     # -------------------------------------------------------------------------
 
@@ -509,6 +545,100 @@ class ResConfigSettings(models.TransientModel):
             }
             for g in gateways
         ]
+
+    @api.model
+    def get_whatsapp_web_gateways_with_users(self):
+        """Retorna os gateways WhatsApp Web com os usuários configurados para cada um.
+
+        Retorna uma lista de dicionários com:
+          * id, name, phone_number, connected, is_active: dados do gateway
+          * users: lista de usuários que têm este gateway como
+            ``wa_message_gateway_id`` (id, name, login, email)
+        """
+        Gateways = self.env["mail.gateway"].sudo()
+        Users = self.env["res.users"].sudo()
+        gateways = Gateways.search([("gateway_type", "=", "whatsapp_web")])
+        result = []
+        for gateway in gateways:
+            users = Users.search(
+                [("wa_message_gateway_id", "=", gateway.id)]
+            )
+            result.append(
+                {
+                    "id": gateway.id,
+                    "name": gateway.name,
+                    "phone_number": gateway.whatsapp_web_phone_number or "",
+                    "connected": bool(gateway.whatsapp_web_connected),
+                    "is_active": gateway.is_active,
+                    "users": [
+                        {
+                            "id": u.id,
+                            "name": u.name,
+                            "login": u.login,
+                            "email": u.email or "",
+                        }
+                        for u in users
+                    ],
+                }
+            )
+        return result
+
+    @api.model
+    def get_user_gateway_config(self, user=None):
+        """Retorna a configuração de gateway do usuário (direção reversa).
+
+        Usado nas definições de usuário para mostrar qual gateway está
+        configurado para envio de mensagens e para chamadas.
+
+        :param user: registro de res.users (default: usuário atual)
+        :return: dicionário com message_gateway e call_gateway
+        """
+        user = user or self.env.user
+        message_gateway = user.wa_message_gateway_id
+        call_gateway = user.wa_call_gateway_id
+        return {
+            "user_id": user.id,
+            "user_name": user.name,
+            "message_gateway": {
+                "id": message_gateway.id,
+                "name": message_gateway.name,
+                "gateway_type": message_gateway.gateway_type,
+            }
+            if message_gateway
+            else None,
+            "call_gateway": {
+                "id": call_gateway.id,
+                "name": call_gateway.name,
+                "gateway_type": call_gateway.gateway_type,
+            }
+            if call_gateway
+            else None,
+        }
+
+    @api.model
+    def get_user_available_gateways(self, exclude_gateway_id=None):
+        """Retorna os gateways WhatsApp disponíveis para o usuário atual.
+
+        :param exclude_gateway_id: ID do gateway a excluir (ex: o usado na
+            conversa atual)
+        :return: lista de dicionários {id, name, gateway_type}
+        """
+        Gateway = self.env["mail.gateway"].sudo()
+        domain = [("gateway_type", "in", ("whatsapp", "whatsapp_web"))]
+        gateways = Gateway.search(domain)
+        result = []
+        for g in gateways:
+            if exclude_gateway_id and g.id == exclude_gateway_id:
+                continue
+            result.append(
+                {
+                    "id": g.id,
+                    "name": g.name,
+                    "gateway_type": g.gateway_type,
+                    "is_active": g.is_active,
+                }
+            )
+        return result
 
     # -------------------------------------------------------------------------
     # Gateway por usuário

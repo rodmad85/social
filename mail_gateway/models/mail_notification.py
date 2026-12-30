@@ -41,6 +41,16 @@ class MailNotification(models.Model):
     def send_gateway(self, auto_commit=False, raise_exception=False, parse_mode="HTML"):
         for record in self:
             gateway = record.gateway_channel_id.gateway_id
+            # Suporte a sobrescrita de gateway via contexto (seletor de gateway
+            # no chatter). Quando ``gateway_id`` está no contexto, usa esse
+            # gateway em vez do gateway do canal para envio da mensagem.
+            override_gateway_id = self.env.context.get("gateway_id")
+            if override_gateway_id:
+                override_gateway = self.env["mail.gateway"].sudo().browse(
+                    override_gateway_id
+                )
+                if override_gateway.exists():
+                    gateway = override_gateway
             self.env[f"mail.gateway.{gateway.gateway_type}"]._send(
                 gateway,
                 record,

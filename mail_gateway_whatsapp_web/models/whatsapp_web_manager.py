@@ -3553,13 +3553,24 @@ class WhatsAppWebManager:
                         if existing_notif:
                             continue
 
+                        # Para mensagens enviadas por nós (fromMe), o contato
+                        # do canal é o destinatário (to/chat), não o remetente.
+                        # Caso contrário, usa o remetente (from).
+                        is_from_me = bool(msg.get("fromMe"))
+                        if is_from_me:
+                            contact_wa_id = msg.get("to") or msg.get("chat_token") or ""
+                            contact_name = (msg.get("to") or msg.get("chat_token") or "").split("@")[0]
+                        else:
+                            contact_wa_id = msg.get("from", "")
+                            contact_name = msg.get("from", "")
+
                         # Preparar update payload
                         update = {
                             "messages": [msg],
                             "contacts": [{
-                                "wa_id": msg.get("from", ""),
+                                "wa_id": contact_wa_id,
                                 "profile": {
-                                    "name": msg.get("from", ""),
+                                    "name": contact_name,
                                 },
                             }],
                         }

@@ -66,24 +66,38 @@ class MailChannel(models.Model):
     def message_post(
         self, *, message_type="notification", gateway_type=False, **kwargs
     ):
+        # Suporte a sobrescrita de gateway via composer (seletor de gateway
+        # no chatter). Quando ``gateway_id`` é informado nos kwargs, usa esse
+        # gateway em vez do gateway do canal para envio da mensagem.
+        override_gateway_id = kwargs.pop("gateway_id", False)
+        gateway = self.gateway_id
+        if override_gateway_id:
+            override_gateway = self.env["mail.gateway"].sudo().browse(
+                override_gateway_id
+            )
+            if override_gateway.exists():
+                gateway = override_gateway
         message = super().message_post(
             message_type=message_type,
-            gateway_type=gateway_type or self.gateway_id.gateway_type,
+            gateway_type=gateway_type or gateway.gateway_type,
             **kwargs,
         )
         if (
-            self.gateway_id
+            gateway
             and not self.env.context.get("no_gateway_notification", False)
             and message.message_type != "notification"
         ):
-            self.env["mail.notification"].create(
+            notif = self.env["mail.notification"].create(
                 {
                     "mail_message_id": message.id,
                     "gateway_channel_id": self.id,
                     "notification_type": "gateway",
-                    "gateway_type": self.gateway_id.gateway_type,
+                    "gateway_type": gateway.gateway_type,
                 }
-            ).send_gateway()
+            )
+            if override_gateway_id:
+                notif = notif.with_context(gateway_id=override_gateway_id)
+            notif.send_gateway()
         return message
 
     def _notify_thread_by_email(self, message, recipients_data, msg_vals=False,

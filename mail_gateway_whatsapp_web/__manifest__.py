@@ -26,6 +26,8 @@
         "web.assets_backend": [
             "mail_gateway_whatsapp_web/static/src/components/**/*",
             "mail_gateway_whatsapp_web/static/src/xml/message_reactions.xml",
+            "mail_gateway_whatsapp_web/static/src/xml/gateway_selector.xml",
+            "mail_gateway_whatsapp_web/static/src/xml/composer_gateway_selector.xml",
         ],
     },
     "installable": True,

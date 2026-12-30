@@ -276,6 +276,21 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             is_group,
             bool(source.IsFromMe),
         )
+        # Debug: log raw JIDs for IsFromMe messages to diagnose routing issues
+        if is_from_me:
+            _logger.debug(
+                "IsFromMe debug: raw Chat JID User=%s Server=%s | raw Sender JID "
+                "User=%s Server=%s | SenderAlt User=%s Server=%s | "
+                "chat_token=%s sender_token=%s",
+                getattr(source.Chat, "User", None),
+                getattr(source.Chat, "Server", None),
+                getattr(source.Sender, "User", None),
+                getattr(source.Sender, "Server", None),
+                getattr(source.SenderAlt, "User", None),
+                getattr(source.SenderAlt, "Server", None),
+                chat_token,
+                sender_token,
+            )
 
         # Ignore WhatsApp status updates (status@broadcast): they are not
         # regular chat messages and must not create channels or appear as
@@ -300,7 +315,10 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         elif is_from_me:
             # Messages from the connected account: use recipient (chat_token)
             # so they're distributed across conversations, not consolidated in one channel.
-            channel_token = chat_token
+            # Normalize to @c.us so the token matches the one used when the contact
+            # sent us a message (or when we sent via Odoo), preventing a separate
+            # channel from being created for our own messages.
+            channel_token = self._normalize_whatsapp_token_cus(chat_token)
         else:
             # Messages from other contacts: use sender_token (maintains original behavior)
             channel_token = sender_token
@@ -350,7 +368,12 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         # For incoming messages, the contact is the sender.
         if is_from_me and not is_group:
             contact_wa_id = chat_token or sender_token
-            contact_name = chat_token.split("@")[0] if chat_token else sender_token
+            # Usa o push name configurado no gateway se definido, senão o
+            # número do destinatário (para não mostrar nosso próprio número).
+            contact_name = (
+                gateway.whatsapp_web_push_name
+                or (chat_token.split("@")[0] if chat_token else sender_token)
+            )
         else:
             contact_wa_id = sender_token
             contact_name = group_subject if is_group else (pushname or sender_token)
@@ -368,14 +391,131 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             ],
         }
 
-        chat = self._get_channel(gateway, channel_token, update, force_create=True)
+        # For IsFromMe messages, try to find an existing contact channel using
+        # multiple token formats before creating a new one.  This prevents our
+        # own sent messages from landing in a separate channel when the
+        # chat_token arrives in a different format (e.g. @lid, bare digits,
+        # @s.whatsapp.net) than the one used when the contact first messaged us.
+        if is_from_me and not is_group:
+            digits = re.sub(r"\D", "", chat_token or "")
+            candidate_tokens = []
+            if channel_token:
+                candidate_tokens.append(channel_token)
+            if digits:
+                candidate_tokens.append(digits)
+                candidate_tokens.append(f"{digits}@c.us")
+                candidate_tokens.append(f"{digits}@s.whatsapp.net")
+            # Deduplicate preserving order
+            seen = set()
+            candidate_tokens = [
+                t for t in candidate_tokens if not (t in seen or seen.add(t))
+            ]
+            found_channel = False
+            for cand in candidate_tokens:
+                cand_channel = gateway.env["discuss.channel"].sudo().search(
+                    [
+                        ("gateway_channel_token", "=", cand),
+                        ("gateway_id", "=", gateway.id),
+                    ],
+                    limit=1,
+                )
+                if cand_channel:
+                    channel = cand_channel
+                    channel_token = cand
+                    found_channel = True
+                    _logger.info(
+                        "WhatsApp Web IsFromMe message %s: reusing existing "
+                        "contact channel %s via token %s",
+                        getattr(info, "ID", ""),
+                        channel.id,
+                        cand,
+                    )
+                    break
+            if not found_channel:
+                # Fallback: buscar canal pelo parceiro vinculado ao gateway.
+                # O parceiro do destinatário (chat_token) já pode estar
+                # vinculado ao gateway com o token correto (@c.us), mesmo que
+                # o WhatsApp reporte o chat em um formato diferente (@lid,
+                # bare digits, etc.). Isso mapeia diferentes JIDs do mesmo
+                # contato para o mesmo discuss.channel.
+                partner = self._whatsapp_find_partner(digits or chat_token or "")
+                if partner:
+                    partner_link = (
+                        gateway.env["res.partner.gateway.channel"]
+                        .sudo()
+                        .search(
+                            [
+                                ("partner_id", "=", partner.id),
+                                ("gateway_id", "=", gateway.id),
+                            ],
+                            limit=1,
+                        )
+                    )
+                    if partner_link and partner_link.gateway_token:
+                        partner_channel = gateway.env["discuss.channel"].sudo().search(
+                            [
+                                ("gateway_channel_token", "=", partner_link.gateway_token),
+                                ("gateway_id", "=", gateway.id),
+                            ],
+                            limit=1,
+                        )
+                        if partner_channel:
+                            channel = partner_channel
+                            channel_token = partner_link.gateway_token
+                            found_channel = True
+                            _logger.info(
+                                "WhatsApp Web IsFromMe message %s: reusing existing "
+                                "contact channel %s via partner %s token %s",
+                                getattr(info, "ID", ""),
+                                channel.id,
+                                partner.id,
+                                partner_link.gateway_token,
+                            )
+            if not found_channel:
+                chat = self._get_channel(gateway, channel_token, update, force_create=True)
+        else:
+            chat = self._get_channel(gateway, channel_token, update, force_create=True)
+        # Log whether channel was found or created, for IsFromMe diagnosis
+        existing = (
+            gateway.env["discuss.channel"]
+            .sudo()
+            .search(
+                [
+                    ("gateway_channel_token", "=", channel_token),
+                    ("gateway_id", "=", gateway.id),
+                ],
+                limit=1,
+            )
+        )
         _logger.info(
-            "WhatsApp Web message %s: channel=%s (token=%s, name=%s)",
+            "WhatsApp Web message %s: channel=%s (token=%s, name=%s, "
+            "pre_existing=%s, gateway_id=%s)",
             getattr(info, "ID", ""),
             chat.id if chat else None,
             channel_token,
             chat.name if chat else None,
+            bool(existing),
+            existing.gateway_id.id if existing else None,
         )
+
+        # Para mensagens IsFromMe, corrigir o nome do canal se estiver
+        # errado (ex: criado anteriormente com o nome do remetente em vez
+        # do nome do destinatário/contato).
+        if is_from_me and not is_group and chat and existing:
+            contact_digits = re.sub(r"\D", "", chat_token or "")
+            contact_name_from_token = contact_digits or chat_token
+            if chat.name and (
+                chat.name == f"WhatsApp {sender_token.split('@')[0]}"
+                or chat.name == sender_token.split("@")[0]
+            ):
+                chat.sudo().write({"name": contact_name_from_token})
+                _logger.info(
+                    "Canal %s renomeado de '%s' para '%s' (mensagem IsFromMe)",
+                    chat.id,
+                    chat.name,
+                    contact_name_from_token,
+                )
+
         if not chat:
             _logger.warning(
                 "Could not find or create channel for WhatsApp Web message %s "
@@ -442,21 +582,54 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
 
     @api.model
     def _whatsapp_find_partner(self, identifier):
-        """Find a partner by phone number or WhatsApp ID."""
+        """Find a partner by phone number or WhatsApp ID.
+
+        Searches first by ``phone_sanitized``, then falls back to the raw
+        ``phone`` and ``mobile`` fields, since some partners may have been
+        created without sanitizing the phone number (``phone_sanitized``
+        empty).
+        """
         identifier = str(identifier or "")
         if not identifier:
             return self.env["res.partner"]
+        Partner = self.env["res.partner"]
+
+        def _search_by_fields(phone_value):
+            """Search partner by phone_sanitized / phone / mobile."""
+            phone_digits = re.sub(r"\D", "", phone_value or "")
+            if not phone_digits:
+                return Partner
+            # Domínio OR: encontra o partner em qualquer um dos campos
+            # phone_sanitized, phone ou mobile, com ou without prefixo '+'.
+            domain = [
+                "|", "|", "|", "|", "|",
+                ("phone_sanitized", "=", "+" + phone_digits),
+                ("phone_sanitized", "=", phone_digits),
+                ("phone", "=", "+" + phone_digits),
+                ("phone", "=", phone_digits),
+                ("mobile", "=", "+" + phone_digits),
+                ("mobile", "=", phone_digits),
+            ]
+            return Partner.search(domain, limit=1)
+
         if self._whatsapp_is_bsuid(identifier):
             # WhatsApp Web uses format like 5511999999999@c.us
             phone = identifier.split("@")[0]
-            return self.env["res.partner"].search(
+            partner = _search_by_fields(phone)
+            if partner:
+                return partner
+            partner = Partner.search(
                 [("phone_sanitized", "=", "+" + phone)], limit=1
             )
-        partner = self.env["res.partner"].search(
+            return partner
+        partner = _search_by_fields(identifier)
+        if partner:
+            return partner
+        partner = Partner.search(
             [("phone_sanitized", "=", "+" + identifier)], limit=1
         )
         if not partner:
-            partner = self.env["res.partner"].search(
+            partner = Partner.search(
                 [("phone_sanitized", "=", identifier)], limit=1
             )
         return partner
@@ -874,17 +1047,38 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                 }
             )
 
-    def _receive_update(self, gateway, update):
-        """Process an incoming WhatsApp update dictionary."""
+    def _receive_update(self, channel, update):
+        """Process an incoming WhatsApp update dictionary.
+
+        ``channel`` is the target ``discuss.channel`` where the messages must
+        be posted.  When a message was sent by the connected account
+        (``fromMe``), the recipient (``to``) is used instead of the sender
+        (``from``) so the message lands in the contact's conversation channel
+        instead of creating a separate channel for our own number.
+        """
         if not update:
             return
+        gateway = channel.gateway_id if channel else False
+        if not gateway:
+            _logger.warning(
+                "Ignoring WhatsApp Web update without a target channel/gateway."
+            )
+            return
         for message in update.get("messages", []):
-            # Skip message fromMe check here, we'll handle duplicate detection
-            # below using the gateway_message_id
-            token = self._whatsapp_get_sender(message)
+            # For messages sent by us (fromMe), route to the recipient (to)
+            # instead of our own number (from), so messages are grouped in the
+            # contact's conversation channel.
+            is_from_me = bool(message.get("fromMe"))
+            if is_from_me:
+                token = message.get("to") or message.get("chat_token") or ""
+                # Normalize to @c.us so our own messages land in the contact's
+                # existing conversation channel instead of a separate one.
+                token = self._normalize_whatsapp_token_cus(token)
+            else:
+                token = self._whatsapp_get_sender(message)
             if not token:
                 _logger.warning(
-                    "Ignoring WhatsApp Web message %s without sender",
+                    "Ignoring WhatsApp Web message %s without recipient/sender",
                     message.get("id"),
                 )
                 continue
@@ -1064,20 +1258,62 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             )
             return
 
-        # Sempre registrar a mensagem recebida, mesmo quando o corpo está vazio
-        # (ex.: mensagens de dispositivo vinculado @lid, mensagens de sistema,
-        # notificações de entrega, etc.). O canal já foi criado acima.
+        # Não registrar mensagens sem conteúdo visível: apenas mensagens com
+        # texto ou anexos são armazenadas. Mensagens de tipo text sem corpo,
+        # notificações de sistema, dispositivos vinculados (@lid), etc. são
+        # ignoradas para não poluir o chatter com mensagens vazias.
         if not body and not attachments:
-            body = Markup(
-                "<em>[Mensagem WhatsApp sem conteúdo visível "
-                "(tipo=%s)]</em>"
-            ) % (message.get("type") or "desconhecido")
+            _logger.debug(
+                "Ignoring WhatsApp Web message %s without visible content "
+                "(type=%s) on channel %s",
+                gateway_message_id,
+                message.get("type") or "desconhecido",
+                chat.id,
+            )
+            return
 
         author = self._get_author(chat.gateway_id, value)
         if author and author._name == "mail.guest":
             chat = chat.with_user(self.env.ref("base.public_user").id).with_context(
                 guest=author
             )
+
+        # Ensure the message author is a member of the channel so they can see
+        # the message in Discuss. This is critical for IsFromMe messages: the
+        # channel may already exist (created when the contact messaged us) with
+        # only the contact as a member. We must add ourselves so our own sent
+        # messages appear in the contact's conversation channel instead of a
+        # separate one.
+        if author and author.id:
+            already_member = chat.channel_member_ids.filtered(
+                lambda m: (
+                    m.partner_id.id == author.id
+                    if author._name == "res.partner"
+                    else m.guest_id.id == author.id
+                    if author._name == "mail.guest"
+                    else False
+                )
+            )
+            if not already_member:
+                chat.sudo().write(
+                    {
+                        "channel_member_ids": [
+                            (
+                                0,
+                                0,
+                                {
+                                    "partner_id": (
+                                        author.id if author._name == "res.partner" else False
+                                    ),
+                                    "guest_id": (
+                                        author.id if author._name == "mail.guest" else False
+                                    ),
+                                },
+                            )
+                        ]
+                    }
+                )
+
         timestamp = self._normalize_timestamp(message.get("timestamp", 0))
         new_message = (
             chat.sudo()
@@ -1221,7 +1457,7 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
         if session_state != "connected":
             failure_reason = (
                 f"WhatsApp Web gateway não está conectado (estado={session_state}). "
-                f"Verifique a conexão no formulário do gateway."
+                f"Leia novamente o QR code no formulário do gateway para conectar."
             )
             _logger.warning(
                 "Cannot send message id %s: %s", record.id, failure_reason
@@ -1235,7 +1471,10 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             )
             if raise_exception:
                 raise MailDeliveryException(
-                    self.env._("WhatsApp Web gateway is not connected.")
+                    self.env._(
+                        "O gateway WhatsApp Web não está conectado. "
+                        "Leia novamente o QR code no formulário do gateway para conectar."
+                    )
                 )
             return
 
@@ -1751,14 +1990,33 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
                 return gateway_partner.partner_id
             partner = self._whatsapp_find_partner(author_id)
             if partner:
-                self.env["res.partner.gateway.channel"].create(
-                    {
-                        "name": gateway.name,
-                        "partner_id": partner.id,
-                        "gateway_id": gateway.id,
-                        "gateway_token": str(author_id),
-                    }
+                # Evitar criar vínculo duplicado: o constraint único
+                # res_partner_gateway_channel_unique_partner_gateway impede
+                # (partner_id, gateway_id) repetido. Se já existe um vínculo
+                # para este partner+gateway, apenas atualiza o token se mudou.
+                existing_link = (
+                    self.env["res.partner.gateway.channel"]
+                    .sudo()
+                    .search(
+                        [
+                            ("partner_id", "=", partner.id),
+                            ("gateway_id", "=", gateway.id),
+                        ],
+                        limit=1,
+                    )
                 )
+                if existing_link:
+                    if existing_link.gateway_token != str(author_id):
+                        existing_link.write({"gateway_token": str(author_id)})
+                else:
+                    self.env["res.partner.gateway.channel"].create(
+                        {
+                            "name": gateway.name,
+                            "partner_id": partner.id,
+                            "gateway_id": gateway.id,
+                            "gateway_token": str(author_id),
+                        }
+                    )
                 return partner
             guest = self.env["mail.guest"].search(
                 [
@@ -1782,13 +2040,26 @@ class MailGatewayWhatsappWebService(models.AbstractModel):
             # do grupo (usado para nomear o canal). O nome do autor não
             # cadastrado deve ser o push name (nome de exibição do WhatsApp),
             # portanto prioriza o pushname e usa o name apenas como fallback.
+            contact_name = profile.get("pushname") or profile.get("name")
+            if not contact_name:
+                # Se o WhatsApp não enviou pushname/nome, tentar recuperar o
+                # nome do parceiro cadastrado pelo telefone do autor.
+                partner = self._whatsapp_find_partner(author_id)
+                if partner and partner.name:
+                    contact_name = partner.name
             return {
-                "name": profile.get("pushname") or profile.get("name") or "Anonymous",
+                "name": contact_name or "Anonymous",
                 "gateway_id": gateway.id,
                 "gateway_token": str(author_id),
             }
+        # Sem contato no update: tentar buscar o nome pelo telefone do autor.
+        partner = self._whatsapp_find_partner(author_id)
+        if partner and partner.name:
+            contact_name = partner.name
+        else:
+            contact_name = "Anonymous"
         return {
-            "name": "Anonymous",
+            "name": contact_name,
             "gateway_id": gateway.id,
             "gateway_token": str(author_id),
         }
